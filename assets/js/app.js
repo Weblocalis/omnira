@@ -1046,6 +1046,8 @@
     }
   }
 
+  let weatherRequestId = 0;
+
   function weatherCacheKey(target, lang) {
     if (!target) return '';
     if (target.mode === 'coords') return `coords:${target.lat.toFixed(2)},${target.lng.toFixed(2)}:${lang}`;
@@ -1053,6 +1055,7 @@
   }
 
   async function loadWeather(opts) {
+    const requestId = ++weatherRequestId;
     const options = opts || {};
     const lang = loc() === 'fr' ? 'fr' : 'en';
     const target = state.weatherLoc || { mode: 'tz', city: guessCityFromTimeZone() };
@@ -1086,7 +1089,9 @@
       }
 
       const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+      if (requestId !== weatherRequestId) return;
       const body = await res.json().catch(() => null);
+      if (requestId !== weatherRequestId) return;
 
       if (res.status === 404) {
         state.weatherStatus = 'error';
@@ -1109,6 +1114,7 @@
       store.set(KEYS.weatherCache, { key: cacheKey, ts: Date.now(), data: body });
       paintWeather();
     } catch (e) {
+      if (requestId !== weatherRequestId) return;
       state.weatherStatus = 'error';
       state.weatherErrorKey = 'weather.unavailable';
       paintWeather();
