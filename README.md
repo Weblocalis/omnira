@@ -2,7 +2,7 @@
 
 > « Omnira » est un nom provisoire : tout renommage se fait en une commande (voir [Nom et domaine](#nom-et-domaine)).
 
-Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. La météo utilise une Cloudflare Pages Function (`functions/api/weather.js`) et un module partagé avec le serveur Express de développement (`functions/_shared/weather.js`). Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
+Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. La météo utilise Open-Meteo via une Cloudflare Pages Function (`functions/api/weather.js`) et un module partagé avec le serveur Express de développement (`functions/_shared/weather.js`). Aucun compte ni secret API n'est nécessaire pour l'API gratuite non commerciale. Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
 
 ## Arborescence
 
@@ -94,12 +94,12 @@ TWA (Trusted Web Activity) qui affiche **https://omnira-88c.pages.dev**. Conséq
 
 1. Workers & Pages > Create > Pages > Connect to Git, choisir ce dépôt.
 2. Framework preset **None**, Build command **vide**, Build output directory **`/`**. Aucun workflow GitHub Actions n'est requis.
-3. Dans Pages > Settings > Variables and Secrets, ajouter `GOOGLE_MAPS_API_KEY` comme variable secrète (production et prévisualisation si nécessaire). Restreindre cette clé aux API Geocoding API et Weather API et définir des quotas/budgets dans Google Cloud. Ne jamais placer cette clé dans une variable `VITE_*` ni dans le frontend.
+3. Aucune variable secrète n'est nécessaire pour la météo Open-Meteo. L'API gratuite est limitée à un usage non commercial (10 000 appels/jour maximum) ; tout usage commercial ou avec publicité nécessite une licence commerciale Open-Meteo. Vérifier les conditions avant d'activer AdSense ou toute monétisation.
 4. Après l'achat du domaine : Pages > Custom domains > ajouter le domaine, puis `node tools/rebrand.mjs --domain …`, commit.
 5. Ne pas rediriger `omnira-88c.pages.dev` vers le nouveau domaine (voir « Application Android »).
 6. Déclarer le site dans Google Search Console et y soumettre `https://<domaine>/sitemap.xml`.
 
-Cloudflare Pages détecte automatiquement le dossier `functions/` : la route `GET /api/weather` est publiée comme Function. Le serveur Express reste disponible pour le développement local avec `npm start` et lit la variable `GOOGLE_MAPS_API_KEY` (ou `MAPS_API_KEY`). Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`). À chaque modification d'un fichier frontend précaché, incrémenter `CACHE_VERSION` dans `service-worker.js`.
+Cloudflare Pages détecte automatiquement le dossier `functions/` : la route `GET /api/weather` est publiée comme Function. Le serveur Express reste disponible pour le développement local avec `npm start` ; il utilise le même proxy Open-Meteo sans variable d'environnement. Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`). À chaque modification d'un fichier frontend précaché, incrémenter `CACHE_VERSION` dans `service-worker.js`.
 
 ## Sécurité et confidentialité
 
@@ -127,7 +127,8 @@ n'existent qu'en anglais.
 
 | Commande | Rôle |
 |---|---|
-| `npm test` | Tests unitaires Node.js (API météo, validation et réponse normalisée) |\n| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
+| `npm test` | Tests unitaires Node.js (géocodage et API météo Open-Meteo) |
+| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
 | `node tools/check-streams.mjs [ids…]` | Lit chaque flux dans Chromium et signale ceux qui ne passent pas (`NOHLS=1` force hls.js) |
 | `node tools/rebrand.mjs …` | Renomme l'app / fixe le domaine partout |
 | `node tools/make-og-image.mjs` | Génère `assets/images/og-image.jpg` (1200×630) |

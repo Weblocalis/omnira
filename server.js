@@ -24,9 +24,7 @@ app.use((req, res, next) => {
 // Local development proxy; production uses the Cloudflare Pages Function in functions/api/weather.js.
 app.get('/api/weather', async (req, res) => {
   const request = new Request(new URL(req.originalUrl, 'http://localhost'));
-  const response = await handleWeatherRequest(request, {
-    GOOGLE_MAPS_API_KEY: process.env.GOOGLE_MAPS_API_KEY || process.env.MAPS_API_KEY || ''
-  });
+  const response = await handleWeatherRequest(request);
   response.headers.forEach((value, key) => res.setHeader(key, value));
   res.status(response.status).send(await response.text());
 });

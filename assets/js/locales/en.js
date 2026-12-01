@@ -70,6 +70,7 @@ I18N.register('en', { nativeName: 'English' }, {
   'weather.notFound': 'City not found. Try another location.',
   'weather.unavailable': 'Weather is temporarily unavailable.',
   'weather.prompt': 'Use your location or enter a city for local weather.',
+  'weather.attribution': 'Weather data by Open-Meteo',
 
   'view.all': 'All Stations',
   'view.search': 'Search Results',
