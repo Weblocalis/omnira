@@ -1,4 +1,4 @@
-import { handleWeatherRequest } from '../../lib/weather.js';
+import { handleWeatherRequest } from '../_shared/weather.js';
 
 export async function onRequest({ request, env }) {
   if (request.method !== 'GET') {
