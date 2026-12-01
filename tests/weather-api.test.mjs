@@ -65,4 +65,5 @@ test('geocodes a city and returns localized weather without an API key', async (
   assert.equal(response.status, 200);
   assert.equal(data.locationName, 'Paris, France');
   assert.equal(data.condition.text, 'Ciel dégagé');
+  assert.equal(data.attribution, 'Open-Meteo');
 });
