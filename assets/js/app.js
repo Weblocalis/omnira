@@ -1020,8 +1020,17 @@
       details.push(tr('weather.geoSource'));
     }
 
-    el.weatherDetails.textContent = details.join(' · ');
-    el.weatherDetails.classList.toggle('d-none', details.length === 0);
+    el.weatherDetails.replaceChildren(document.createTextNode(details.join(' · ')));
+    if (data.attribution === 'Open-Meteo') {
+      if (details.length) el.weatherDetails.append(document.createTextNode(' · '));
+      const attribution = document.createElement('a');
+      attribution.href = 'https://open-meteo.com/';
+      attribution.target = '_blank';
+      attribution.rel = 'noopener noreferrer';
+      attribution.textContent = tr('weather.attribution');
+      el.weatherDetails.append(attribution);
+    }
+    el.weatherDetails.classList.toggle('d-none', details.length === 0 && !data.attribution);
 
     const fallbackIcon = weatherFallbackIconName(data.condition && data.condition.type, data.isDaytime);
     const iconUrl = data.condition && typeof data.condition.iconUrl === 'string' ? data.condition.iconUrl : '';
