@@ -1,6 +1,6 @@
 import { handleWeatherRequest } from '../_shared/weather.js';
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request }) {
   if (request.method !== 'GET') {
     return new Response(JSON.stringify({ error: 'method_not_allowed' }), {
       status: 405,
@@ -8,5 +8,5 @@ export async function onRequest({ request, env }) {
     });
   }
 
-  return handleWeatherRequest(request, env);
+  return handleWeatherRequest(request);
 }
