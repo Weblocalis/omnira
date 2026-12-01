@@ -68,6 +68,7 @@ I18N.register('fr', { nativeName: 'Français' }, {
   'weather.notFound': 'Ville introuvable. Essayez un autre nom.',
   'weather.unavailable': 'Météo temporairement indisponible.',
   'weather.prompt': 'Activez votre position ou saisissez une ville.',
+  'weather.attribution': 'Données météo : Open-Meteo',
 
   'view.all': 'Toutes les stations',
   'view.search': 'Résultats de recherche',
