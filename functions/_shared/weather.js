@@ -56,9 +56,9 @@ const WEATHER_TEXT = {
 
 function weatherType(code) {
   if (code >= 95) return 'THUNDERSTORM';
-  if (code >= 71) return 'SNOW';
-  if (code >= 51 && code <= 67) return 'RAIN';
   if (code >= 80 && code <= 82) return 'RAIN_SHOWERS';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'SNOW';
+  if (code >= 51 && code <= 67) return 'RAIN';
   if (code === 45 || code === 48) return 'FOG';
   if (code >= 1 && code <= 3) return 'CLOUDY';
   return 'CLEAR';
@@ -76,7 +76,7 @@ async function geocodeCity(city, lang) {
   url.searchParams.set('language', lang);
   url.searchParams.set('format', 'json');
   const result = await fetchJsonWithTimeout(url);
-  if (!result.ok) return { error: 'geocode_failed', status: result.status };
+  if (!result.ok) return { error: result.status === 429 ? 'rate_limited' : 'geocode_failed', status: result.status };
   const place = result.data?.results?.[0];
   if (!place || !validCoordinates(Number(place.latitude), Number(place.longitude))) {
     return { error: 'location_not_found', status: 404 };
@@ -110,7 +110,7 @@ export async function handleWeatherRequest(request) {
     if (!city) return json({ error: 'missing_location' }, 400);
     try {
       const place = await geocodeCity(city, lang);
-      if (place.error) return json({ error: place.error }, place.status === 404 ? 404 : 502);
+      if (place.error) return json({ error: place.error }, place.status === 404 ? 404 : place.status === 429 ? 429 : 502);
       ({ latitude, longitude, locationName } = place);
     } catch (error) {
       console.error('Weather geocoding error:', error?.message || error);
