@@ -2,9 +2,7 @@
 
 > « Omnira » est un nom provisoire : tout renommage se fait en une commande (voir [Nom et domaine](#nom-et-domaine)).
 
-Site 100 % statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. **Aucun backend, aucune compilation, aucun CDN tiers** :
-toutes les dépendances sont hébergées dans `assets/vendor/`. Déployé sur Cloudflare Pages, installable comme application (PWA)
-et prévu pour être empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
+Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. La météo utilise une Cloudflare Pages Function (`functions/api/weather.js`) et un module partagé avec le serveur Express de développement (`lib/weather.js`). Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
 
 ## Arborescence
 
@@ -127,13 +125,13 @@ n'existent qu'en anglais.
 
 | Commande | Rôle |
 |---|---|
-| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
+| `npm test` | Tests unitaires Node.js (API météo, validation et réponse normalisée) |\n| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
 | `node tools/check-streams.mjs [ids…]` | Lit chaque flux dans Chromium et signale ceux qui ne passent pas (`NOHLS=1` force hls.js) |
 | `node tools/rebrand.mjs …` | Renomme l'app / fixe le domaine partout |
 | `node tools/make-og-image.mjs` | Génère `assets/images/og-image.jpg` (1200×630) |
 | `python3 tools/build-icons.py` | Régénère le sous-ensemble d'icônes après l'ajout d'une icône `bi-…` |
 
-Les scripts Node nécessitent Playwright : `npm i -g playwright && npx playwright install chromium`.
+Les tests unitaires utilisent le runner intégré à Node.js : aucune dépendance supplémentaire. Les scripts navigateur nécessitent Playwright : `npm i -g playwright && npx playwright install chromium`.
 
 ## Interruptions audio (appels, WhatsApp, GPS)
 
