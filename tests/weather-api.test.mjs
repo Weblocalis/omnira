@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleWeatherRequest } from '../lib/weather.js';
+import { handleWeatherRequest } from '../functions/_shared/weather.js';
 
 test('returns 503 when the Google Maps API key is missing', async () => {
   const response = await handleWeatherRequest(new Request('https://example.test/api/weather?city=Paris'));
