@@ -2,9 +2,7 @@
 
 > « Omnira » est un nom provisoire : tout renommage se fait en une commande (voir [Nom et domaine](#nom-et-domaine)).
 
-Site 100 % statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. **Aucun backend, aucune compilation, aucun CDN tiers** :
-toutes les dépendances sont hébergées dans `assets/vendor/`. Déployé sur Cloudflare Pages, installable comme application (PWA)
-et prévu pour être empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
+Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. La météo utilise une Cloudflare Pages Function (`functions/api/weather.js`) et un module partagé avec le serveur Express de développement (`functions/_shared/weather.js`). Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
 
 ## Arborescence
 
@@ -28,6 +26,8 @@ assets/
   icons/, images/          icônes de l'app, captures, og-image.jpg (aperçu de partage)
   vendor/                  Bootstrap 5.3.3, sous-ensemble Bootstrap Icons 1.11.3, hls.js 1.7.3 (+ licences)
 tools/                     scripts de maintenance (Node / Python, non nécessaires au site)
+functions/api/weather.js   endpoint météo Cloudflare Pages en production
+functions/_shared/weather.js logique météo partagée (Pages Function + Express local)
 tests/smoke.mjs            test dans un vrai navigateur (Playwright)
 ```
 
@@ -93,13 +93,13 @@ TWA (Trusted Web Activity) qui affiche **https://omnira-88c.pages.dev**. Conséq
 ## Déploiement (Cloudflare Pages)
 
 1. Workers & Pages > Create > Pages > Connect to Git, choisir ce dépôt.
-2. Framework preset **None**, Build command **vide**, Build output directory **`/`**.
-3. Après l'achat du domaine : Pages > Custom domains > ajouter le domaine, puis `node tools/rebrand.mjs --domain …`, commit.
-4. Ne pas rediriger `omnira-88c.pages.dev` vers le nouveau domaine (voir « Application Android »).
-5. Déclarer le site dans Google Search Console et y soumettre `https://<domaine>/sitemap.xml`.
+2. Framework preset **None**, Build command **vide**, Build output directory **`/`**. Aucun workflow GitHub Actions n'est requis.
+3. Dans Pages > Settings > Variables and Secrets, ajouter `GOOGLE_MAPS_API_KEY` comme variable secrète (production et prévisualisation si nécessaire). Restreindre cette clé aux API Geocoding API et Weather API et définir des quotas/budgets dans Google Cloud. Ne jamais placer cette clé dans une variable `VITE_*` ni dans le frontend.
+4. Après l'achat du domaine : Pages > Custom domains > ajouter le domaine, puis `node tools/rebrand.mjs --domain …`, commit.
+5. Ne pas rediriger `omnira-88c.pages.dev` vers le nouveau domaine (voir « Application Android »).
+6. Déclarer le site dans Google Search Console et y soumettre `https://<domaine>/sitemap.xml`.
 
-Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`) : le service worker le gère.
-À chaque modification d'un fichier de l'interface, incrémenter `CACHE_VERSION` dans `service-worker.js`.
+Cloudflare Pages détecte automatiquement le dossier `functions/` : la route `GET /api/weather` est publiée comme Function. Le serveur Express reste disponible pour le développement local avec `npm start` et lit la variable `GOOGLE_MAPS_API_KEY` (ou `MAPS_API_KEY`). Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`). À chaque modification d'un fichier frontend précaché, incrémenter `CACHE_VERSION` dans `service-worker.js`.
 
 ## Sécurité et confidentialité
 
@@ -127,13 +127,13 @@ n'existent qu'en anglais.
 
 | Commande | Rôle |
 |---|---|
-| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
+| `npm test` | Tests unitaires Node.js (API météo, validation et réponse normalisée) |\n| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
 | `node tools/check-streams.mjs [ids…]` | Lit chaque flux dans Chromium et signale ceux qui ne passent pas (`NOHLS=1` force hls.js) |
 | `node tools/rebrand.mjs …` | Renomme l'app / fixe le domaine partout |
 | `node tools/make-og-image.mjs` | Génère `assets/images/og-image.jpg` (1200×630) |
 | `python3 tools/build-icons.py` | Régénère le sous-ensemble d'icônes après l'ajout d'une icône `bi-…` |
 
-Les scripts Node nécessitent Playwright : `npm i -g playwright && npx playwright install chromium`.
+Les tests unitaires utilisent le runner intégré à Node.js : aucune dépendance supplémentaire. Les scripts navigateur nécessitent Playwright : `npm i -g playwright && npx playwright install chromium`.
 
 ## Interruptions audio (appels, WhatsApp, GPS)
 
