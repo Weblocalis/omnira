@@ -93,13 +93,13 @@ TWA (Trusted Web Activity) qui affiche **https://omnira-88c.pages.dev**. Conséq
 ## Déploiement (Cloudflare Pages)
 
 1. Workers & Pages > Create > Pages > Connect to Git, choisir ce dépôt.
-2. Framework preset **None**, Build command **vide**, Build output directory **`/`**.
-3. Après l'achat du domaine : Pages > Custom domains > ajouter le domaine, puis `node tools/rebrand.mjs --domain …`, commit.
-4. Ne pas rediriger `omnira-88c.pages.dev` vers le nouveau domaine (voir « Application Android »).
-5. Déclarer le site dans Google Search Console et y soumettre `https://<domaine>/sitemap.xml`.
+2. Framework preset **None**, Build command **vide**, Build output directory **`/`**. Aucun workflow GitHub Actions n'est requis.
+3. Dans Pages > Settings > Variables and Secrets, ajouter `GOOGLE_MAPS_API_KEY` comme variable secrète (production et prévisualisation si nécessaire). Restreindre cette clé aux API Geocoding API et Weather API et définir des quotas/budgets dans Google Cloud. Ne jamais placer cette clé dans une variable `VITE_*` ni dans le frontend.
+4. Après l'achat du domaine : Pages > Custom domains > ajouter le domaine, puis `node tools/rebrand.mjs --domain …`, commit.
+5. Ne pas rediriger `omnira-88c.pages.dev` vers le nouveau domaine (voir « Application Android »).
+6. Déclarer le site dans Google Search Console et y soumettre `https://<domaine>/sitemap.xml`.
 
-Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`) : le service worker le gère.
-À chaque modification d'un fichier de l'interface, incrémenter `CACHE_VERSION` dans `service-worker.js`.
+Cloudflare Pages détecte automatiquement le dossier `functions/` : la route `GET /api/weather` est publiée comme Function. Le serveur Express reste disponible pour le développement local avec `npm start` et lit la variable `GOOGLE_MAPS_API_KEY` (ou `MAPS_API_KEY`). Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`). À chaque modification d'un fichier frontend précaché, incrémenter `CACHE_VERSION` dans `service-worker.js`.
 
 ## Sécurité et confidentialité
 
