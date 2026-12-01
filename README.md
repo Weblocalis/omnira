@@ -127,7 +127,7 @@ n'existent qu'en anglais.
 
 | Commande | Rôle |
 |---|---|
-| `npm test` | Tests unitaires Node.js (API météo, validation et réponse normalisée) |\n| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
+| `npm test` | Tests unitaires Node.js (géocodage et API météo Open-Meteo) |\n| `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
 | `node tools/check-streams.mjs [ids…]` | Lit chaque flux dans Chromium et signale ceux qui ne passent pas (`NOHLS=1` force hls.js) |
 | `node tools/rebrand.mjs …` | Renomme l'app / fixe le domaine partout |
 | `node tools/make-og-image.mjs` | Génère `assets/images/og-image.jpg` (1200×630) |
