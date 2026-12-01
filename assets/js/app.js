@@ -28,19 +28,6 @@
   const LIVE_REFRESH_MS = 15000;
   const THEME_COLOR = { dark: '#0f1216', light: '#f4f6f9' };
 
-  /* Protection quota Google Maps Platform (clé démo) */
-  window.gm_authFailure = () => {
-    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-  };
-  const origConsoleError = console.error;
-  console.error = (...args) => {
-    origConsoleError.apply(console, args);
-    const msg = args.map((a) => String(a)).join(' ');
-    if (msg.includes('OverQuotaMapError') || msg.includes('QuotaExceededError')) {
-      window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-    }
-  };
-
   /* ---------- Activities (themes) and genre families ---------- */
   const THEMES = [
     { id: 'focus', icon: 'bi-code-slash',
@@ -226,7 +213,6 @@
     navRadios: $('nav-radios'), navFavorites: $('nav-favorites'), navCurrent: $('nav-current'), favBadge: $('fav-badge'),
     navHome: $('nav-home'), headerFav: $('header-fav'),
     homeView: $('home-view'), catalogView: $('catalog-view'), viewTitle: $('view-title'), chips: $('active-chips'),
-    gmpQuotaBanner: $('gmp-quota-banner'),
     homeWeather: $('home-weather'), weatherIcon: $('weather-icon'), weatherTemp: $('weather-temp'),
     weatherPlace: $('h-weather'), weatherCondition: $('weather-condition'), weatherDetails: $('weather-details'),
     btnWeatherGeo: $('btn-weather-geo'), btnWeatherToggleCity: $('btn-weather-toggle-city'),
@@ -1039,7 +1025,7 @@
 
     const fallbackIcon = weatherFallbackIconName(data.condition && data.condition.type, data.isDaytime);
     const iconUrl = data.condition && typeof data.condition.iconUrl === 'string' ? data.condition.iconUrl : '';
-    if (iconUrl && iconUrl.startsWith('https://maps.gstatic.com/')) {
+    if (iconUrl && iconUrl.startsWith('https://')) {
       const img = new Image();
       img.alt = '';
       img.referrerPolicy = 'no-referrer';
@@ -1092,14 +1078,6 @@
 
       const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
       const body = await res.json().catch(() => null);
-
-      if (res.status === 429 || (body && body.quotaExceeded)) {
-        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        state.weatherStatus = 'error';
-        state.weatherErrorKey = 'weather.unavailable';
-        paintWeather();
-        return;
-      }
 
       if (res.status === 404) {
         state.weatherStatus = 'error';
@@ -2214,9 +2192,6 @@
       else selectStation(st.id, true);
     });
   }
-  window.addEventListener('gmp-quota-exceeded', () => {
-    if (el.gmpQuotaBanner) el.gmpQuotaBanner.classList.remove('d-none');
-  });
   if (el.btnWeatherGeo) el.btnWeatherGeo.addEventListener('click', requestWeatherGeolocation);
   if (el.btnWeatherToggleCity) el.btnWeatherToggleCity.addEventListener('click', toggleCitySelector);
   if (el.btnWeatherRefresh) el.btnWeatherRefresh.addEventListener('click', () => loadWeather({ force: true }));
