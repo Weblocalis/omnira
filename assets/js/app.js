@@ -940,7 +940,7 @@
     fillCollapsibleCategory(el.languages, el.btnToggleLanguages, langCards, CATEGORY_CAPS.languages, 'languages');
   }
 
-  /* ---------- Météo locale (Google Maps Platform Weather & Geocoding) ---------- */
+  /* ---------- Météo locale (Open-Meteo) ---------- */
   function guessCityFromTimeZone() {
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
