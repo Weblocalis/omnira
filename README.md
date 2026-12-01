@@ -2,7 +2,7 @@
 
 > « Omnira » est un nom provisoire : tout renommage se fait en une commande (voir [Nom et domaine](#nom-et-domaine)).
 
-Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. La météo utilise une Cloudflare Pages Function (`functions/api/weather.js`) et un module partagé avec le serveur Express de développement (`lib/weather.js`). Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
+Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. La météo utilise une Cloudflare Pages Function (`functions/api/weather.js`) et un module partagé avec le serveur Express de développement (`functions/_shared/weather.js`). Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
 
 ## Arborescence
 
@@ -26,6 +26,8 @@ assets/
   icons/, images/          icônes de l'app, captures, og-image.jpg (aperçu de partage)
   vendor/                  Bootstrap 5.3.3, sous-ensemble Bootstrap Icons 1.11.3, hls.js 1.7.3 (+ licences)
 tools/                     scripts de maintenance (Node / Python, non nécessaires au site)
+functions/api/weather.js   endpoint météo Cloudflare Pages en production
+functions/_shared/weather.js logique météo partagée (Pages Function + Express local)
 tests/smoke.mjs            test dans un vrai navigateur (Playwright)
 ```
 
