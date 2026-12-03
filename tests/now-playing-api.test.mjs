@@ -39,6 +39,12 @@ test('rejects invalid, private, and SSRF target URLs on /api/now-playing', async
   }
 });
 
+test('keeps valid public IPv4, IPv6, and radio hostnames available', () => {
+  assert.equal(sanitizePublicUrl('https://8.8.8.8/live.mp3'), 'https://8.8.8.8/live.mp3');
+  assert.equal(sanitizePublicUrl('https://[2606:4700:4700::1111]/live.mp3'), 'https://[2606:4700:4700::1111]/live.mp3');
+  assert.equal(sanitizePublicUrl('https://radio.example.org/live.mp3'), 'https://radio.example.org/live.mp3');
+});
+
 test('bypasses HLS and playlist URLs without fetching upstream', async () => {
   clearNowPlayingCache();
   let fetched = false;
