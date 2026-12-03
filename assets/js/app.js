@@ -16,7 +16,8 @@
     custom: 'radio.customStations',
     weatherLoc: 'radio.weatherLocation',
     weatherCache: 'radio.weatherCache',
-    adConsent: 'radio.adConsent'
+    adConsent: 'radio.adConsent',
+    sort: 'radio.sort'
   };
   const WEATHER_CACHE_TTL_MS = 20 * 60 * 1000;
   const CONNECT_TIMEOUT_MS = 14000;
@@ -70,6 +71,14 @@
   THEMES.forEach((t) => { t.re = new RegExp(t.match); });
   FAMILIES.forEach((f) => { f.re = new RegExp(f.match); });
   const INSTRUMENTAL_KEY = 'instrumental';
+  const POPULAR_IDS = new Map([
+    'bbc-world-service', 'france-inter', 'fip-france', 'kexp-seattle', 'radio-paradise',
+    'somafm-groovesalad', 'classic-fm-uk', 'tsf-jazz', 'france-culture', 'franceinfo',
+    'nightride-fm', 'wnyc-fm', 'rtl-france', 'nrj-france', 'radio-nova',
+    'radio-swiss-jazz', 'deutschlandfunk', 'nhk-world-jp', 'capital-fm-uk', 'los40-es',
+    'sveriges-radio-p1', 'nrk-p1-no', 'radio-classique', 'ouifm', 'dublab',
+    'fip-jazz', 'somafm-dronezone'
+  ].map((id, i, arr) => [id, 500 + (arr.length - i) * 10]));
 
   /* ---------- Stockage local ---------- */
   const store = {
@@ -159,6 +168,7 @@
     customStations: [],
     favorites: new Set(),
     filters: { query: '', country: ALL, language: ALL, genre: ALL, theme: '', family: '' },
+    sort: 'alpha',
     view: 'home',
     history: [],
     langLabels: new Map(),
@@ -180,6 +190,7 @@
     sleepEndsAt: 0,
     sleepMinutes: 0,
     spotlightStation: null,
+    explorerTab: 'themes',
     expanded: { genres: false, countries: false, languages: false },
     weatherLoc: null,
     weatherData: null,
@@ -212,6 +223,7 @@
     emptyIcon: $('empty-icon'), emptyText: $('empty-text'), emptyAction: $('empty-action'),
     navRadios: $('nav-radios'), navFavorites: $('nav-favorites'), navCurrent: $('nav-current'), favBadge: $('fav-badge'),
     navHome: $('nav-home'), headerFav: $('header-fav'),
+    topNavHome: $('top-nav-home'), topNavRadios: $('top-nav-radios'), topNavFavorites: $('top-nav-favorites'), topFavCount: $('top-fav-count'),
     homeView: $('home-view'), catalogView: $('catalog-view'), viewTitle: $('view-title'), chips: $('active-chips'),
     homeWeather: $('home-weather'), weatherIcon: $('weather-icon'), weatherTemp: $('weather-temp'),
     weatherPlace: $('h-weather'), weatherCondition: $('weather-condition'), weatherDetails: $('weather-details'),
@@ -226,7 +238,10 @@
     homeEmpty: $('home-empty'), clearHistory: $('btn-clear-history'),
     homeFavoritesList: $('home-favorites-list'), recents: $('recents-list'),
     momentTitle: $('h-moment'), momentList: $('moment-list'),
-    picks: $('picks-list'), themes: $('themes-list'), genres: $('genres-list'),
+    picks: $('picks-list'), homeExplorer: $('home-explorer'), explorerTabs: $('explorer-tabs'),
+    tabThemes: $('tab-themes'), tabGenres: $('tab-genres'), tabCountries: $('tab-countries'), tabLanguages: $('tab-languages'),
+    homeThemes: $('home-themes'), homeGenres: $('home-genres'), homeCountries: $('home-countries'), homeLanguages: $('home-languages'),
+    themes: $('themes-list'), genres: $('genres-list'),
     countries: $('countries-list'), languages: $('languages-list'),
     btnToggleGenres: $('btn-toggle-genres'), btnToggleCountries: $('btn-toggle-countries'), btnToggleLanguages: $('btn-toggle-languages'),
     themeInputs: [...document.querySelectorAll('input[name="theme"]')], themeHint: $('theme-hint'),
@@ -237,6 +252,7 @@
     playerFav: $('btn-player-fav'), btnSleep: $('btn-sleep'), sleepBadge: $('sleep-badge'),
     expandPlayer: $('btn-expand-player'),
     mute: $('btn-mute'), volume: $('volume'), volumeValue: $('volume-value'),
+    sheetMute: $('sheet-mute'), sheetVolume: $('sheet-volume'), sheetVolumeValue: $('sheet-volume-value'),
     sheet: $('now-playing-sheet'), sheetLogo: $('sheet-logo'), sheetName: $('sheet-name'),
     sheetMeta: $('sheet-meta'), sheetDot: $('sheet-dot'), sheetStatus: $('sheet-status'),
     sheetTimer: $('sheet-timer'), sheetQuality: $('sheet-quality'), sheetEq: $('sheet-eq'),
@@ -248,6 +264,8 @@
     customName: $('custom-name'), customUrl: $('custom-url'),
     customCountry: $('custom-country'), customGenre: $('custom-genre'),
     btnSaveCustom: $('btn-save-custom'), btnSettingsCustom: $('btn-settings-custom'),
+    sortWrap: $('sort-wrap'), sortSelect: $('sort-stations'),
+    btnExportBackup: $('btn-export-backup'), btnImportBackup: $('btn-import-backup'), importBackupFile: $('import-backup-file'),
     adHome: $('ad-home-container'), adCatalog: $('ad-catalog-container'),
     adConsentBanner: $('ad-consent-banner'), btnAdAccept: $('btn-ad-accept'), btnAdEssential: $('btn-ad-essential'),
     adPrivacySettings: $('ad-privacy-settings'), adConsentStatus: $('ad-consent-status'), btnAdManage: $('btn-ad-manage'),
@@ -465,10 +483,21 @@
     const builtin = Array.isArray(window.STATIONS) ? window.STATIONS : [];
     const custom = Array.isArray(state.customStations) ? state.customStations : [];
 
-    builtin.concat(custom).forEach((r) => {
+    builtin.forEach((r, idx) => {
       const st = normalizeStation(r);
-      if (!st) return;
-      if (state.byId.has(st.id)) return;
+      if (!st || state.byId.has(st.id)) return;
+      st.addedOrder = idx;
+      st.popularityScore = (POPULAR_IDS.get(st.id) || 0) + (st.logoUrl ? 40 : 0) + (st.website ? 10 : 0);
+      state.byId.set(st.id, st);
+      state.stations.push(st);
+      annotate(st);
+    });
+
+    custom.forEach((r, idx) => {
+      const st = normalizeStation(r);
+      if (!st || state.byId.has(st.id)) return;
+      st.addedOrder = Number.isFinite(Number(r.addedAt)) ? Number(r.addedAt) : (builtin.length + idx + 1);
+      st.popularityScore = 25;
       state.byId.set(st.id, st);
       state.stations.push(st);
       annotate(st);
@@ -528,6 +557,24 @@
     return terms.every((t) => st.searchText.includes(t));
   }
 
+  function stationPopularity(st) {
+    const favBoost = state.favorites.has(st.id) ? 120 : 0;
+    const histIdx = state.history.indexOf(st.id);
+    const histBoost = histIdx !== -1 ? Math.max(10, 80 - histIdx * 6) : 0;
+    return (st.popularityScore || 0) + favBoost + histBoost;
+  }
+
+  function compareStations(a, b) {
+    if (state.sort === 'popular') {
+      const diff = stationPopularity(b) - stationPopularity(a);
+      if (diff !== 0) return diff;
+    } else if (state.sort === 'recent') {
+      const diff = (b.addedOrder || 0) - (a.addedOrder || 0);
+      if (diff !== 0) return diff;
+    }
+    return a.name.localeCompare(b.name, loc());
+  }
+
   function filteredStations() {
     const f = state.filters;
     const q = normalize(f.query);
@@ -539,13 +586,13 @@
         (f.genre === ALL || s.looseGenre === f.genre) &&
         (!f.theme || s.themeIds.includes(f.theme)) &&
         (!f.family || s.families.includes(f.family)))
-      .sort((a, b) => a.name.localeCompare(b.name, loc()));
+      .sort(compareStations);
   }
 
   function favoriteStations(q) {
     return state.stations
       .filter((s) => state.favorites.has(s.id) && matchesSearch(s, q))
-      .sort((a, b) => a.name.localeCompare(b.name, loc()));
+      .sort(compareStations);
   }
 
   function getNavigationQueue() {
@@ -558,7 +605,7 @@
       const list = filteredStations();
       if (list.length) return list;
     }
-    return [...state.stations].sort((a, b) => a.name.localeCompare(b.name, loc()));
+    return [...state.stations].sort(compareStations);
   }
 
   function paintAllFavButtons() {
@@ -683,6 +730,7 @@
     el.list.replaceChildren(frag);
 
     const total = state.stations.length;
+    if (el.sortWrap) el.sortWrap.classList.toggle('d-none', total === 0);
     if (inFav) {
       el.count.textContent = trn('count.favorites', items.length);
     } else {
@@ -900,16 +948,49 @@
   }
 
   function fillCollapsibleCategory(listEl, toggleBtn, cards, limit, expandedKey) {
+    const metaBar = toggleBtn && toggleBtn.parentElement && toggleBtn.parentElement.classList.contains('explorer-panel-meta')
+      ? toggleBtn.parentElement : null;
     if (!toggleBtn || cards.length <= limit) {
       fillSection(listEl, cards);
       if (toggleBtn) toggleBtn.classList.add('d-none');
+      if (metaBar) metaBar.classList.add('d-none');
       return;
     }
     const expanded = !!state.expanded[expandedKey];
     fillSection(listEl, expanded ? cards : cards.slice(0, limit));
     toggleBtn.classList.remove('d-none');
+    if (metaBar) metaBar.classList.remove('d-none');
     toggleBtn.setAttribute('aria-expanded', String(expanded));
     toggleBtn.textContent = expanded ? tr('home.showLess') : tr('home.showAll', { n: I18N.number(cards.length) });
+  }
+
+  function applyExplorerTab(tabKey) {
+    const entries = [
+      { key: 'themes', tab: el.tabThemes, panel: el.homeThemes },
+      { key: 'genres', tab: el.tabGenres, panel: el.homeGenres },
+      { key: 'countries', tab: el.tabCountries, panel: el.homeCountries },
+      { key: 'languages', tab: el.tabLanguages, panel: el.homeLanguages }
+    ];
+    const available = entries.filter((e) => e.panel && !e.panel.classList.contains('d-none'));
+    if (!available.length) {
+      if (el.homeExplorer) el.homeExplorer.classList.add('d-none');
+      return;
+    }
+    if (el.homeExplorer) el.homeExplorer.classList.remove('d-none');
+    const active = available.find((e) => e.key === tabKey) || available[0];
+    state.explorerTab = active.key;
+    entries.forEach((e) => {
+      const hasItems = !!e.panel && !e.panel.classList.contains('d-none');
+      const isActive = e.key === active.key;
+      if (e.tab) {
+        e.tab.classList.toggle('d-none', !hasItems);
+        e.tab.classList.toggle('is-active', isActive);
+        e.tab.setAttribute('aria-selected', String(isActive));
+      }
+      if (e.panel) {
+        e.panel.classList.toggle('is-tab-hidden', !isActive);
+      }
+    });
   }
 
   function renderCategories() {
@@ -938,6 +1019,7 @@
       .map(([k, n]) => makeCategoryCard({ icon: k === INSTRUMENTAL_KEY ? 'bi-music-note-beamed' : 'bi-translate',
         title: langLabel(k), lines: [count(n)], patch: { language: k } }));
     fillCollapsibleCategory(el.languages, el.btnToggleLanguages, langCards, CATEGORY_CAPS.languages, 'languages');
+    applyExplorerTab(state.explorerTab);
   }
 
   /* ---------- Météo locale (Open-Meteo) ---------- */
@@ -1192,6 +1274,7 @@
     if (empty) {
       el.homeEmpty.textContent = tr('empty.catalog');
       el.homeHero.classList.add('d-none');
+      if (el.homeExplorer) el.homeExplorer.classList.add('d-none');
       [el.homeFavoritesList, el.recents, el.momentList, el.picks, el.themes, el.genres, el.countries, el.languages]
         .filter(Boolean).forEach((l) => fillSection(l, []));
       [el.btnToggleGenres, el.btnToggleCountries, el.btnToggleLanguages]
@@ -1237,11 +1320,19 @@
     setCurrentPage(el.navHome, state.view === 'home');
     setCurrentPage(el.navRadios, state.view === 'radios');
     setCurrentPage(el.navFavorites, inFav);
+    if (el.topNavHome) setCurrentPage(el.topNavHome, state.view === 'home');
+    if (el.topNavRadios) setCurrentPage(el.topNavRadios, state.view === 'radios');
+    if (el.topNavFavorites) setCurrentPage(el.topNavFavorites, inFav);
     el.navFavorites.querySelector('i').className = 'bi ' + (inFav ? 'bi-heart-fill' : 'bi-heart');
-    el.headerFav.querySelector('i').className = 'bi ' + (inFav ? 'bi-heart-fill' : 'bi-heart');
+    if (el.headerFav) el.headerFav.querySelector('i').className = 'bi ' + (inFav ? 'bi-heart-fill' : 'bi-heart');
     const n = favoriteStations('').length;
-    el.favBadge.textContent = I18N.number(n);
+    const formattedCount = I18N.number(n);
+    el.favBadge.textContent = formattedCount;
     el.favBadge.classList.toggle('d-none', n === 0);
+    if (el.topFavCount) {
+      el.topFavCount.textContent = '(' + formattedCount + ')';
+      el.topFavCount.classList.toggle('d-none', n === 0);
+    }
     el.navFavorites.setAttribute('aria-label', n ? tr('nav.favoritesCount', { n: n }) : tr('nav.favorites'));
   }
 
@@ -1268,6 +1359,7 @@
     el.country.value = f.country;
     el.language.value = f.language;
     el.genre.value = f.family ? 'f:' + f.family : (f.genre ? 'g:' + f.genre : ALL);
+    if (el.sortSelect) el.sortSelect.value = state.sort;
   }
 
   function resetFilters() {
@@ -2022,14 +2114,35 @@
     audio.muted = state.muted;
     const silent = state.muted || state.volume === 0;
     const name = silent ? 'bi-volume-mute-fill' : state.volume < 50 ? 'bi-volume-down-fill' : 'bi-volume-up-fill';
-    el.mute.replaceChildren(icon(name));
-    el.mute.setAttribute('aria-pressed', String(state.muted));
-    el.mute.setAttribute('aria-label', state.muted ? tr('player.unmute') : tr('player.mute'));
-    el.volume.value = String(state.volume);
-    el.volumeValue.textContent = state.muted ? '0' : String(state.volume);
+    const muteLabel = state.muted ? tr('player.unmute') : tr('player.mute');
+    const volStr = String(state.volume);
+    const displayVal = state.muted ? '0' : volStr;
+    [
+      [el.mute, el.volume, el.volumeValue],
+      [el.sheetMute, el.sheetVolume, el.sheetVolumeValue]
+    ].forEach(([mBtn, vSlider, vOut]) => {
+      if (mBtn) {
+        mBtn.replaceChildren(icon(name));
+        mBtn.setAttribute('aria-pressed', String(state.muted));
+        mBtn.setAttribute('aria-label', muteLabel);
+      }
+      if (vSlider) vSlider.value = volStr;
+      if (vOut) vOut.textContent = displayVal;
+    });
   }
 
   /* ---------- Partage et stations personnalisées ---------- */
+  function copyShareUrl(urlStr) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(urlStr).then(
+        () => showToast(tr('nowPlaying.copied')),
+        () => showToast(tr('nowPlaying.shareFailed'))
+      );
+      return;
+    }
+    showToast(tr('nowPlaying.shareFailed'));
+  }
+
   function shareCurrentStation() {
     const st = state.current;
     if (!st) return;
@@ -2037,17 +2150,109 @@
     shareUrl.hash = '';
     shareUrl.searchParams.set('station', st.id);
     const urlStr = shareUrl.toString();
-    if (navigator.share) {
+    if (typeof navigator.share === 'function') {
       navigator.share({
         title: st.name + ' — ' + tr('app.name'),
         text: tr('nowPlaying.shareText', { name: st.name }),
         url: urlStr
-      }).catch(() => {});
+      }).then(
+        () => showToast(tr('nowPlaying.shared')),
+        (err) => {
+          if (err && err.name === 'AbortError') return;
+          copyShareUrl(urlStr);
+        }
+      );
       return;
     }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(urlStr).then(() => showToast(tr('nowPlaying.copied')), () => {});
-    }
+    copyShareUrl(urlStr);
+  }
+
+  function exportLibraryBackup() {
+    const payload = {
+      app: 'Omnira',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      favorites: [...state.favorites],
+      customStations: state.customStations,
+      preferences: {
+        theme: state.theme,
+        sort: state.sort,
+        language: I18N.getPreference()
+      }
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'omnira-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(tr('settings.backup.exported'));
+  }
+
+  function importLibraryBackup(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || ''));
+        if (!data || typeof data !== 'object' || (!Array.isArray(data.favorites) && !Array.isArray(data.customStations))) {
+          showToast(tr('settings.backup.invalid'));
+          return;
+        }
+        let customAdded = 0;
+        if (Array.isArray(data.customStations)) {
+          data.customStations.forEach((raw) => {
+            const st = normalizeStation(raw);
+            if (!st || state.byId.has(st.id)) return;
+            state.customStations.push({
+              id: st.id,
+              name: st.name,
+              streamUrl: st.streamUrl,
+              country: st.country,
+              language: st.language,
+              genre: st.genre,
+              custom: true,
+              addedAt: Number.isFinite(Number(raw.addedAt)) ? Number(raw.addedAt) : Date.now()
+            });
+            customAdded++;
+          });
+          store.set(KEYS.custom, state.customStations);
+          rebuildCatalog();
+        }
+        let favAdded = 0;
+        if (Array.isArray(data.favorites)) {
+          data.favorites.forEach((id) => {
+            if (typeof id === 'string' && id && !state.favorites.has(id)) {
+              state.favorites.add(id);
+              favAdded++;
+            }
+          });
+          persistFavorites();
+        }
+        if (data.preferences && typeof data.preferences === 'object') {
+          if (data.preferences.theme === 'light' || data.preferences.theme === 'dark' || data.preferences.theme === 'auto') {
+            setTheme(data.preferences.theme);
+          }
+          if (data.preferences.sort === 'alpha' || data.preferences.sort === 'popular' || data.preferences.sort === 'recent') {
+            state.sort = data.preferences.sort;
+            store.set(KEYS.sort, state.sort);
+          }
+          if (typeof data.preferences.language === 'string') {
+            I18N.setLanguage(data.preferences.language);
+          }
+        }
+        syncFilterControls();
+        if (state.view === 'home') renderHome(); else renderList();
+        paintNav();
+        showToast(tr('settings.backup.imported', { favs: favAdded, custom: customAdded }));
+      } catch (e) {
+        showToast(tr('settings.backup.invalid'));
+      }
+    };
+    reader.readAsText(file);
   }
 
   function saveCustomStation() {
@@ -2079,7 +2284,8 @@
       country: country || UNSPECIFIED,
       language: 'Mixed',
       genre: genre || 'Eclectic',
-      custom: true
+      custom: true,
+      addedAt: Date.now()
     };
     state.customStations.push(entry);
     if (!store.set(KEYS.custom, state.customStations)) showStorageWarning();
@@ -2114,6 +2320,24 @@
   [el.list, el.homeFavoritesList, el.recents, el.momentList, el.picks].forEach((c) => {
     if (c) c.addEventListener('click', onStationClick);
   });
+
+  if (el.explorerTabs) {
+    el.explorerTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.explorer-tab[data-tab]');
+      if (!btn) return;
+      applyExplorerTab(btn.dataset.tab);
+    });
+    el.explorerTabs.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const visibleTabs = [...el.explorerTabs.querySelectorAll('.explorer-tab:not(.d-none)')];
+      const idx = visibleTabs.indexOf(document.activeElement);
+      if (idx === -1 || !visibleTabs.length) return;
+      e.preventDefault();
+      const next = visibleTabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + visibleTabs.length) % visibleTabs.length];
+      applyExplorerTab(next.dataset.tab);
+      next.focus();
+    });
+  }
 
   [
     [el.btnToggleGenres, 'genres'],
@@ -2166,6 +2390,16 @@
     renderList();
   });
   el.reset.addEventListener('click', () => { resetFilters(); renderList(); });
+  if (el.sortSelect) {
+    el.sortSelect.addEventListener('change', () => {
+      const val = el.sortSelect.value;
+      if (val === 'alpha' || val === 'popular' || val === 'recent') {
+        state.sort = val;
+        if (!store.set(KEYS.sort, val)) showStorageWarning();
+        renderList();
+      }
+    });
+  }
   el.forgetOrphans.addEventListener('click', () => {
     orphanIds().forEach((id) => state.favorites.delete(id));
     persistFavorites();
@@ -2258,22 +2492,39 @@
       if (el.adConsentBanner) el.adConsentBanner.classList.remove('d-none');
     });
   }
+  if (el.btnExportBackup) {
+    el.btnExportBackup.addEventListener('click', exportLibraryBackup);
+  }
+  if (el.btnImportBackup && el.importBackupFile) {
+    el.btnImportBackup.addEventListener('click', () => el.importBackupFile.click());
+    el.importBackupFile.addEventListener('change', () => {
+      const file = el.importBackupFile.files && el.importBackupFile.files[0];
+      if (file) importLibraryBackup(file);
+      el.importBackupFile.value = '';
+    });
+  }
   el.btnSaveCustom.addEventListener('click', saveCustomStation);
   [el.customName, el.customUrl, el.customCountry, el.customGenre].forEach((inp) => {
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveCustomStation(); });
   });
 
-  el.mute.addEventListener('click', () => {
+  function toggleMuteState() {
     state.muted = !state.muted;
     store.set(KEYS.muted, state.muted);
     applyVolume();
-  });
-  el.volume.addEventListener('input', () => {
-    state.volume = Math.min(100, Math.max(0, parseInt(el.volume.value, 10) || 0));
+  }
+
+  function setVolumeFromInput(sliderEl) {
+    state.volume = Math.min(100, Math.max(0, parseInt(sliderEl.value, 10) || 0));
     if (state.muted && state.volume > 0) { state.muted = false; store.set(KEYS.muted, false); }
     store.set(KEYS.volume, state.volume);
     applyVolume();
-  });
+  }
+
+  el.mute.addEventListener('click', toggleMuteState);
+  el.volume.addEventListener('input', () => setVolumeFromInput(el.volume));
+  if (el.sheetMute) el.sheetMute.addEventListener('click', toggleMuteState);
+  if (el.sheetVolume) el.sheetVolume.addEventListener('input', () => setVolumeFromInput(el.sheetVolume));
 
   /* Raccourcis clavier (ordinateur) */
   document.addEventListener('keydown', (e) => {
@@ -2318,6 +2569,38 @@
   });
 
   /* ---------- Publicité Google AdSense & Consentement ---------- */
+  function isValidConsentChoice(choice) {
+    return choice === 'personalized' || choice === 'essential';
+  }
+
+  function hasVerifiedAdConsent() {
+    return isValidConsentChoice(store.get(KEYS.adConsent, null));
+  }
+
+  function injectAdContainer(placeholderEl) {
+    if (!placeholderEl) return false;
+    if (!window.OMNIRA_AD_ENGINE || !window.OMNIRA_AD_ENGINE.isConfigured()) return false;
+    if (!hasVerifiedAdConsent()) return false;
+    if (placeholderEl.querySelector('.ad-slot-box')) return true;
+
+    const label = document.createElement('div');
+    label.className = 'ad-slot-label';
+    label.setAttribute('data-i18n', 'ads.label');
+    label.textContent = tr('ads.label');
+
+    const box = document.createElement('div');
+    box.className = 'ad-slot-box';
+
+    placeholderEl.replaceChildren(label, box);
+    return true;
+  }
+
+  function injectVerifiedAdContainers() {
+    if (!hasVerifiedAdConsent()) return;
+    injectAdContainer(el.adHome);
+    injectAdContainer(el.adCatalog);
+  }
+
   function paintAdConsentStatus() {
     if (!el.adConsentStatus) return;
     const saved = store.get(KEYS.adConsent, null);
@@ -2327,11 +2610,12 @@
   }
 
   function applyAdConsentChoice(choice) {
-    if (choice !== 'personalized' && choice !== 'essential') return;
-    store.set(KEYS.adConsent, choice);
+    if (!isValidConsentChoice(choice)) return;
+    if (!store.set(KEYS.adConsent, choice)) showStorageWarning();
     if (el.adConsentBanner) el.adConsentBanner.classList.add('d-none');
     paintAdConsentStatus();
-    if (window.OMNIRA_AD_ENGINE && window.OMNIRA_AD_ENGINE.isConfigured()) {
+    if (window.OMNIRA_AD_ENGINE && window.OMNIRA_AD_ENGINE.isConfigured() && hasVerifiedAdConsent()) {
+      injectVerifiedAdContainers();
       window.OMNIRA_AD_ENGINE.applyConsent(choice, { home: el.adHome, catalog: el.adCatalog });
     }
   }
@@ -2341,8 +2625,9 @@
     if (!engine || !engine.isConfigured()) return;
     if (el.adPrivacySettings) el.adPrivacySettings.classList.remove('d-none');
     paintAdConsentStatus();
-    const saved = store.get(KEYS.adConsent, null);
-    if (saved === 'personalized' || saved === 'essential') {
+    if (hasVerifiedAdConsent()) {
+      const saved = store.get(KEYS.adConsent, null);
+      injectVerifiedAdContainers();
       engine.applyConsent(saved, { home: el.adHome, catalog: el.adCatalog });
     } else if (el.adConsentBanner) {
       el.adConsentBanner.classList.remove('d-none');
@@ -2379,6 +2664,10 @@
          (savedWeatherLoc.mode === 'city' && typeof savedWeatherLoc.city === 'string' && savedWeatherLoc.city.trim()))) {
       state.weatherLoc = savedWeatherLoc;
     }
+
+    const savedSort = store.get(KEYS.sort, 'alpha');
+    state.sort = savedSort === 'popular' || savedSort === 'recent' ? savedSort : 'alpha';
+    if (el.sortSelect) el.sortSelect.value = state.sort;
 
     applyView(viewFromHash(), false);
     loadWeather({ force: false });

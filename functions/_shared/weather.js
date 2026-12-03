@@ -69,12 +69,28 @@ function validCoordinates(lat, lng) {
     lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
-async function geocodeCity(city, lang) {
-  const url = new URL(GEOCODING_URL);
+function openMeteoBaseUrls(apiKey) {
+  if (apiKey) {
+    return {
+      geocoding: 'https://customer-geocoding-api.open-meteo.com/v1/search',
+      forecast: 'https://customer-api.open-meteo.com/v1/forecast',
+      apiKey
+    };
+  }
+  return {
+    geocoding: GEOCODING_URL,
+    forecast: FORECAST_URL,
+    apiKey: ''
+  };
+}
+
+async function geocodeCity(city, lang, endpoints) {
+  const url = new URL(endpoints.geocoding);
   url.searchParams.set('name', city);
   url.searchParams.set('count', '1');
   url.searchParams.set('language', lang);
   url.searchParams.set('format', 'json');
+  if (endpoints.apiKey) url.searchParams.set('apikey', endpoints.apiKey);
   const result = await fetchJsonWithTimeout(url);
   if (!result.ok) return { error: result.status === 429 ? 'rate_limited' : 'geocode_failed', status: result.status };
   const place = result.data?.results?.[0];
@@ -89,7 +105,9 @@ async function geocodeCity(city, lang) {
   };
 }
 
-export async function handleWeatherRequest(request) {
+export async function handleWeatherRequest(request, options = {}) {
+  const apiKey = String(options.apiKey || globalThis.process?.env?.OPEN_METEO_API_KEY || '').trim();
+  const endpoints = openMeteoBaseUrls(apiKey);
   const url = new URL(request.url);
   const params = url.searchParams;
   const lang = params.get('lang')?.trim().toLowerCase() === 'fr' ? 'fr' : 'en';
@@ -109,7 +127,7 @@ export async function handleWeatherRequest(request) {
   } else {
     if (!city) return json({ error: 'missing_location' }, 400);
     try {
-      const place = await geocodeCity(city, lang);
+      const place = await geocodeCity(city, lang, endpoints);
       if (place.error) return json({ error: place.error }, place.status === 404 ? 404 : place.status === 429 ? 429 : 502);
       ({ latitude, longitude, locationName } = place);
     } catch (error) {
@@ -119,7 +137,8 @@ export async function handleWeatherRequest(request) {
   }
 
   try {
-    const forecastUrl = new URL(FORECAST_URL);
+    const forecastUrl = new URL(endpoints.forecast);
+    if (endpoints.apiKey) forecastUrl.searchParams.set('apikey', endpoints.apiKey);
     forecastUrl.searchParams.set('latitude', String(latitude));
     forecastUrl.searchParams.set('longitude', String(longitude));
     forecastUrl.searchParams.set('current', 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m');
