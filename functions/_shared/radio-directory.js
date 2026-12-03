@@ -150,6 +150,19 @@ export async function handleStationsRequest(request, options = {}) {
   const mode = cleanText(params.get('mode') || 'search', 20).toLowerCase();
 
   try {
+    if (mode === 'location') {
+      const countryCode = /^[A-Z]{2}$/.test(String(options.countryCode || '').toUpperCase())
+        ? String(options.countryCode).toUpperCase()
+        : '';
+      return new Response(JSON.stringify({ countryCode }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store'
+        }
+      });
+    }
+
     if (mode === 'stats') {
       if (cache.stats && (Date.now() - cache.stats.ts) < STATS_TTL_MS) {
         return jsonResponse(cache.stats.payload, 200, 1800);

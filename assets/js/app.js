@@ -239,7 +239,8 @@
     spotlightStation: null,
     explorerTab: 'themes',
     expanded: { genres: false, countries: false, languages: false },
-    localCountryCode: ''
+    localCountryCode: '',
+    localCountryAutoSelected: true
   };
 
   const audio = new Audio();
@@ -1339,6 +1340,22 @@
     return '';
   }
 
+  async function resolveEdgeCountryCode() {
+    try {
+      const response = await fetch('/api/stations?mode=location', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      if (!response.ok) return '';
+      const body = await response.json().catch(() => null);
+      return /^[A-Z]{2}$/.test(String(body?.countryCode || '').toUpperCase())
+        ? String(body.countryCode).toUpperCase()
+        : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
   function renderHomeLocal() {
     if (!el.localList) return;
     const code = state.localCountryCode || detectLocalCountryCode();
@@ -1517,7 +1534,10 @@
   }
 
   function openFiltered(patch) {
+    const defaultCountry = state.localCountryAutoSelected ? state.localCountryCode : ALL;
     resetFilters();
+    state.filters.country = defaultCountry;
+    if (Object.prototype.hasOwnProperty.call(patch, 'country')) state.localCountryAutoSelected = false;
     Object.assign(state.filters, patch);
     syncFilterControls();
     if (state.view === 'radios') applyView('radios', true); else goTo('radios');
@@ -1596,6 +1616,7 @@
     if (!st) return;
     const view = state.view === 'favorites' && state.favorites.has(st.id) ? 'favorites' : 'radios';
     if (view === 'radios' && !catalogItems().some((s) => s.id === st.id)) {
+      state.localCountryAutoSelected = false;
       resetFilters();
     }
     if (state.view !== view) goTo(view); else renderList();
@@ -2989,7 +3010,11 @@
     el.search.focus();
   });
 
-  el.country.addEventListener('change', () => { state.filters.country = el.country.value; renderList(); });
+  el.country.addEventListener('change', () => {
+    state.localCountryAutoSelected = false;
+    state.filters.country = el.country.value;
+    renderList();
+  });
   el.language.addEventListener('change', () => { state.filters.language = el.language.value; renderList(); });
   el.genre.addEventListener('change', () => {
     const v = el.genre.value;
@@ -2997,7 +3022,11 @@
     state.filters.genre = v.startsWith('g:') ? v.slice(2) : ALL;
     renderList();
   });
-  el.reset.addEventListener('click', () => { resetFilters(); renderList(); });
+  el.reset.addEventListener('click', () => {
+    state.localCountryAutoSelected = false;
+    resetFilters();
+    renderList();
+  });
   if (el.sortSelect) {
     el.sortSelect.addEventListener('change', () => {
       const val = el.sortSelect.value;
@@ -3367,7 +3396,19 @@
     state.sort = savedSort === 'alpha' || savedSort === 'recent' ? savedSort : 'popular';
     if (el.sortSelect) el.sortSelect.value = state.sort;
 
+    state.localCountryCode = detectLocalCountryCode();
+    state.filters.country = state.localCountryCode || ALL;
     applyView(viewFromHash(), false);
+    resolveEdgeCountryCode().then((countryCode) => {
+      if (!countryCode) return;
+      state.localCountryCode = countryCode;
+      if (state.localCountryAutoSelected) {
+        state.filters.country = countryCode;
+        syncFilterControls();
+        if (state.view === 'radios') renderList();
+      }
+      if (state.view === 'home') renderHomeLocal();
+    });
     loadWorldBootstrap();
     setStatus('idle');
     updateLanguageControls();
