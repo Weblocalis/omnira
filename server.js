@@ -22,19 +22,26 @@ app.use((req, res, next) => {
   next();
 });
 
+async function sendWebResponse(res, responsePromise) {
+  try {
+    const response = await responsePromise;
+    response.headers.forEach((value, key) => res.setHeader(key, value));
+    res.status(response.status).send(await response.text());
+  } catch (err) {
+    console.error('API route error:', err?.message || err);
+    res.status(500).json({ error: 'internal_error' });
+  }
+}
+
 // Local development proxies; production uses Cloudflare Pages Functions in functions/api/.
-app.get('/api/weather', async (req, res) => {
+app.get('/api/weather', (req, res) => {
   const request = new Request(new URL(req.originalUrl, 'http://localhost'));
-  const response = await handleWeatherRequest(request);
-  response.headers.forEach((value, key) => res.setHeader(key, value));
-  res.status(response.status).send(await response.text());
+  return sendWebResponse(res, handleWeatherRequest(request));
 });
 
-app.get('/api/stations', async (req, res) => {
+app.get('/api/stations', (req, res) => {
   const request = new Request(new URL(req.originalUrl, 'http://localhost'));
-  const response = await handleStationsRequest(request);
-  response.headers.forEach((value, key) => res.setHeader(key, value));
-  res.status(response.status).send(await response.text());
+  return sendWebResponse(res, handleStationsRequest(request));
 });
 
 // Serve ads.txt for Google AdSense verification
@@ -57,8 +64,22 @@ app.get('/service-worker.js', (req, res) => {
   res.sendFile(path.join(ROOT, 'service-worker.js'));
 });
 
-// Block access to server/config/tooling/cache files that should not be exposed as static assets
-app.use(['/server.js', '/package.json', '/package-lock.json', '/.env', '/.env.example', '/.gmp_cache', '/tools', '/tests', '/functions', '/lib'], (req, res) => {
+// Block access to server/config/tooling/lock/doc files that should not be exposed as static assets
+app.use([
+  '/server.js',
+  '/package.json',
+  '/package-lock.json',
+  '/bun.lock',
+  '/_headers',
+  '/site.config.json',
+  '/README.md',
+  '/.env',
+  '/.env.example',
+  '/node_modules',
+  '/tools',
+  '/tests',
+  '/functions'
+], (req, res) => {
   res.status(404).sendFile(path.join(ROOT, '404.html'));
 });
 

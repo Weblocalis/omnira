@@ -20,15 +20,17 @@ assets/
   js/theme-init.js         applique le thème avant l'affichage (pas de flash)
   js/i18n.js               moteur de traduction
   js/locales/en.js, fr.js  textes de l'interface
-  js/stations.js           ← catalogue des stations
-  js/app.js                logique du lecteur
+  js/stations.js           sélection éditoriale pour l'accueil et secours hors ligne
+  js/ads.js                infrastructure Google AdSense + Consent Mode v2
+  js/app.js                logique du lecteur et exploration mondiale
   logos/                   logos des stations (hébergés localement)
   icons/, images/          icônes de l'app, captures, og-image.jpg (aperçu de partage)
   vendor/                  Bootstrap 5.3.3, sous-ensemble Bootstrap Icons 1.11.3, hls.js 1.7.3 (+ licences)
 tools/                     scripts de maintenance (Node / Python, non nécessaires au site)
+functions/api/stations.js  endpoint annuaire mondial Radio Browser Cloudflare Pages
 functions/api/weather.js   endpoint météo Cloudflare Pages en production
-functions/_shared/weather.js logique météo partagée (Pages Function + Express local)
-tests/smoke.mjs            test dans un vrai navigateur (Playwright)
+functions/_shared/         logique partagée (http.js, radio-directory.js, weather.js)
+tests/                     tests unitaires (*.test.mjs) et test navigateur (smoke.mjs)
 ```
 
 ## Ajouter une station
@@ -127,7 +129,7 @@ n'existent qu'en anglais.
 
 | Commande | Rôle |
 |---|---|
-| `npm test` | Tests unitaires Node.js (géocodage et API météo Open-Meteo) |
+| `npm test` | Tests unitaires Node.js (annuaire mondial Radio Browser et API météo Open-Meteo) |
 | `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
 | `node tools/check-streams.mjs [ids…]` | Lit chaque flux dans Chromium et signale ceux qui ne passent pas (`NOHLS=1` force hls.js) |
 | `node tools/rebrand.mjs …` | Renomme l'app / fixe le domaine partout |

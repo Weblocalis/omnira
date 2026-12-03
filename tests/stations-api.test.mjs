@@ -40,11 +40,28 @@ test('normalizes valid public HTTPS station and strips unsafe/private URLs', () 
     url_resolved: 'javascript:alert(1)'
   }, { httpsOnly: false });
   assert.equal(blockedJs, null);
+
+  for (const privateUrl of [
+    'http://[::ffff:127.0.0.1]/live.mp3',
+    'http://100.64.0.1/live.mp3',
+    'http://0.0.0.0/live.mp3',
+    'http://[::]/live.mp3',
+    'http://169.254.169.254/latest/meta-data/'
+  ]) {
+    const blocked = normalizeRadioBrowserStation({
+      stationuuid: '12345678-1234-1234-1234-1234567890aa',
+      name: 'Blocked Host',
+      url_resolved: privateUrl
+    }, { httpsOnly: false });
+    assert.equal(blocked, null, `Expected ${privateUrl} to be rejected`);
+  }
 });
 
 test('returns normalized stations from search endpoint and validates mode', async () => {
   clearRadioDirectoryCache();
+  const seenUrls = [];
   const mockFetch = async (url) => {
+    seenUrls.push(url);
     assert.match(url, /^https:\/\/de1\.api\.radio-browser\.info\/json\/stations\/search/);
     return new Response(JSON.stringify([
       {
@@ -80,6 +97,12 @@ test('returns normalized stations from search endpoint and validates mode', asyn
   assert.equal(body.stations.length, 1);
   assert.equal(body.stations[0].name, 'FIP World Test');
   assert.equal(body.stations[0].logoUrl, '');
+
+  await handleStationsRequest(
+    new Request('http://localhost/api/stations?sort=alpha&limit=5'),
+    { fetch: mockFetch }
+  );
+  assert.match(seenUrls[1], /order=name&reverse=false/);
 
   const badMode = await handleStationsRequest(new Request('http://localhost/api/stations?mode=unknown'), { fetch: mockFetch });
   assert.equal(badMode.status, 400);

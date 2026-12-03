@@ -1,33 +1,7 @@
-const FETCH_TIMEOUT_MS = 8000;
+import { fetchJsonWithTimeout, jsonResponse } from './http.js';
+
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff'
-    }
-  });
-}
-
-async function fetchJsonWithTimeout(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal
-    });
-    const data = await response.json().catch(() => null);
-    return { ok: response.ok, status: response.status, data };
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 const WEATHER_TEXT = {
   fr: {
@@ -114,7 +88,7 @@ export async function handleWeatherRequest(request, options = {}) {
   const city = (params.get('city') || '').trim().slice(0, 120);
   const hasLat = params.has('lat');
   const hasLng = params.has('lng');
-  if (hasLat !== hasLng) return json({ error: 'invalid_coordinates' }, 400);
+  if (hasLat !== hasLng) return jsonResponse({ error: 'invalid_coordinates' }, 400);
 
   let latitude;
   let longitude;
@@ -122,17 +96,17 @@ export async function handleWeatherRequest(request, options = {}) {
   if (hasLat && hasLng) {
     latitude = Number(params.get('lat'));
     longitude = Number(params.get('lng'));
-    if (!validCoordinates(latitude, longitude)) return json({ error: 'invalid_coordinates' }, 400);
+    if (!validCoordinates(latitude, longitude)) return jsonResponse({ error: 'invalid_coordinates' }, 400);
     locationName = lang === 'fr' ? 'Position actuelle' : 'Current location';
   } else {
-    if (!city) return json({ error: 'missing_location' }, 400);
+    if (!city) return jsonResponse({ error: 'missing_location' }, 400);
     try {
       const place = await geocodeCity(city, lang, endpoints);
-      if (place.error) return json({ error: place.error }, place.status === 404 ? 404 : place.status === 429 ? 429 : 502);
+      if (place.error) return jsonResponse({ error: place.error }, place.status === 404 ? 404 : place.status === 429 ? 429 : 502);
       ({ latitude, longitude, locationName } = place);
     } catch (error) {
       console.error('Weather geocoding error:', error?.message || error);
-      return json({ error: 'weather_unavailable' }, 502);
+      return jsonResponse({ error: 'weather_unavailable' }, 502);
     }
   }
 
@@ -150,7 +124,7 @@ export async function handleWeatherRequest(request, options = {}) {
 
     const result = await fetchJsonWithTimeout(forecastUrl);
     if (!result.ok || !result.data?.current) {
-      return json({ error: result.status === 429 ? 'rate_limited' : 'weather_unavailable' }, result.status === 429 ? 429 : 502);
+      return jsonResponse({ error: result.status === 429 ? 'rate_limited' : 'weather_unavailable' }, result.status === 429 ? 429 : 502);
     }
 
     const current = result.data.current;
@@ -162,7 +136,7 @@ export async function handleWeatherRequest(request, options = {}) {
       return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
     };
 
-    return json({
+    return jsonResponse({
       locationName,
       latitude,
       longitude,
@@ -190,6 +164,6 @@ export async function handleWeatherRequest(request, options = {}) {
     });
   } catch (error) {
     console.error('Weather API error:', error?.message || error);
-    return json({ error: 'weather_unavailable' }, 502);
+    return jsonResponse({ error: 'weather_unavailable' }, 502);
   }
 }

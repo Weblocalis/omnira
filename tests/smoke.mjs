@@ -19,6 +19,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p.startsWith('/api/')) {
+    res.writeHead(503, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'offline_test' }));
+    return;
+  }
   if (p.endsWith('/')) p += 'index.html';
   let file = path.join(ROOT, p);
   if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
@@ -50,6 +54,7 @@ ok(await page.evaluate(() => getComputedStyle(document.querySelector('.bi-gear')
 ok(await page.locator('.play-link').isVisible(), 'Google Play link visible in a browser tab');
 
 await page.click('#nav-radios');
+await page.waitForSelector('#station-list .station-card');
 const total = await page.locator('#station-list .station-card').count();
 ok(total >= 90, `catalog: ${total} stations`);
 const genreOptions = await page.locator('#filter-genre option').count();
@@ -61,6 +66,7 @@ const news = await page.locator('#station-list .station-card').count();
 ok(news > 0 && news < total, `genre filter "news": ${news} stations`);
 await page.click('#btn-reset');
 await page.fill('#search', 'tsf jazz');
+await page.waitForFunction(() => document.querySelectorAll('#station-list .station-card').length === 1);
 ok(await page.locator('#station-list .station-card').count() === 1, 'search "tsf jazz"');
 await page.fill('#search', '');
 

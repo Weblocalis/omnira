@@ -1,3 +1,5 @@
+import { cleanText, fetchJsonWithTimeout, jsonResponse, sanitizePublicUrl } from './http.js';
+
 const MIRRORS = [
   'https://de1.api.radio-browser.info',
   'https://de2.api.radio-browser.info',
@@ -5,7 +7,6 @@ const MIRRORS = [
   'https://at1.api.radio-browser.info'
 ];
 
-const FETCH_TIMEOUT_MS = 8000;
 const COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
 const STATS_TTL_MS = 60 * 60 * 1000;
 const SEARCH_TTL_MS = 5 * 60 * 1000;
@@ -16,61 +17,6 @@ const cache = {
   stats: null,
   searches: new Map()
 };
-
-function json(data, status = 200, maxAgeSec = 0) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': maxAgeSec > 0 ? `public, max-age=${maxAgeSec}` : 'no-store',
-      'X-Content-Type-Options': 'nosniff'
-    }
-  });
-}
-
-function cleanText(value, maxLen = 100) {
-  return String(value || '')
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
-}
-
-function isPrivateOrLocalHost(hostname) {
-  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-  if (!host) return true;
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-    return true;
-  }
-  if (host === '::1' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
-    return true;
-  }
-  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4) {
-    const a = Number(ipv4[1]);
-    const b = Number(ipv4[2]);
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-  }
-  return false;
-}
-
-function sanitizePublicUrl(raw, { httpsOnly = false } = {}) {
-  const s = String(raw || '').trim();
-  if (!s || s.length > 500) return '';
-  try {
-    const u = new URL(s);
-    if (httpsOnly ? u.protocol !== 'https:' : (u.protocol !== 'http:' && u.protocol !== 'https:')) {
-      return '';
-    }
-    if (isPrivateOrLocalHost(u.hostname)) return '';
-    return u.href;
-  } catch (e) {
-    return '';
-  }
-}
 
 function formatTags(rawTags) {
   if (!rawTags) return '';
@@ -139,27 +85,18 @@ async function fetchFromMirrors(pathWithQuery, fetcher = fetch) {
   let lastError = null;
   for (const base of MIRRORS) {
     const targetUrl = new URL(pathWithQuery, base);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const res = await fetcher(targetUrl.toString(), {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': 'OmniraRadio/1.0 (+https://omnira-88c.pages.dev)'
-        },
-        signal: controller.signal
+      const result = await fetchJsonWithTimeout(targetUrl.toString(), {
+        fetch: fetcher,
+        headers: { 'User-Agent': 'OmniraRadio/1.0 (+https://omnira-88c.pages.dev)' }
       });
-      if (!res.ok) {
-        lastError = new Error(`Upstream ${res.status}`);
+      if (!result.ok) {
+        lastError = new Error(`Upstream ${result.status}`);
         continue;
       }
-      const data = await res.json();
-      return data;
+      return result.data;
     } catch (err) {
       lastError = err;
-    } finally {
-      clearTimeout(timer);
     }
   }
   throw lastError || new Error('radio_directory_unreachable');
@@ -188,7 +125,7 @@ export async function handleStationsRequest(request, options = {}) {
   try {
     if (mode === 'stats') {
       if (cache.stats && (Date.now() - cache.stats.ts) < STATS_TTL_MS) {
-        return json(cache.stats.payload, 200, 1800);
+        return jsonResponse(cache.stats.payload, 200, 1800);
       }
       const raw = await fetchFromMirrors('/json/stats', fetcher);
       const payload = {
@@ -197,12 +134,12 @@ export async function handleStationsRequest(request, options = {}) {
         languages: Math.max(0, Number(raw?.languages) || 0)
       };
       cache.stats = { ts: Date.now(), payload };
-      return json(payload, 200, 1800);
+      return jsonResponse(payload, 200, 1800);
     }
 
     if (mode === 'countries') {
       if (cache.countries && (Date.now() - cache.countries.ts) < COUNTRIES_TTL_MS) {
-        return json(cache.countries.payload, 200, 3600);
+        return jsonResponse(cache.countries.payload, 200, 3600);
       }
       const raw = await fetchFromMirrors('/json/countries?order=stationcount&reverse=true&hidebroken=true', fetcher);
       const seen = new Set();
@@ -221,23 +158,23 @@ export async function handleStationsRequest(request, options = {}) {
       }
       const payload = { countries };
       cache.countries = { ts: Date.now(), payload };
-      return json(payload, 200, 3600);
+      return jsonResponse(payload, 200, 3600);
     }
 
     if (mode === 'byuuid') {
       const rawUuid = cleanText(params.get('uuid'), 64).replace(/^rb:/i, '');
       if (!/^[0-9a-zA-Z_-]{8,64}$/.test(rawUuid)) {
-        return json({ error: 'invalid_uuid' }, 400);
+        return jsonResponse({ error: 'invalid_uuid' }, 400);
       }
       const raw = await fetchFromMirrors(`/json/stations/byuuid/${encodeURIComponent(rawUuid)}`, fetcher);
       const item = Array.isArray(raw) ? raw[0] : null;
       const station = normalizeRadioBrowserStation(item, { httpsOnly: false });
-      if (!station) return json({ error: 'station_not_found' }, 404);
-      return json({ station }, 200, 300);
+      if (!station) return jsonResponse({ error: 'station_not_found' }, 404);
+      return jsonResponse({ station }, 200, 300);
     }
 
     if (mode !== 'search') {
-      return json({ error: 'invalid_mode' }, 400);
+      return jsonResponse({ error: 'invalid_mode' }, 400);
     }
 
     const q = cleanText(params.get('q'), 80);
@@ -268,7 +205,7 @@ export async function handleStationsRequest(request, options = {}) {
     const cacheKey = JSON.stringify({ q, countryCode, country, tag, language, order, reverse, limit, offset, httpsOnly });
     const cached = cache.searches.get(cacheKey);
     if (cached && (Date.now() - cached.ts) < SEARCH_TTL_MS) {
-      return json(cached.payload, 200, 120);
+      return jsonResponse(cached.payload, 200, 120);
     }
 
     const buildQuery = (overrides = {}) => {
@@ -322,9 +259,9 @@ export async function handleStationsRequest(request, options = {}) {
       hasMore: Array.isArray(primaryRaw) && primaryRaw.length >= limit
     };
     setSearchCache(cacheKey, payload);
-    return json(payload, 200, 120);
+    return jsonResponse(payload, 200, 120);
   } catch (err) {
     console.error('World directory API error:', err?.message || err);
-    return json({ error: 'directory_unavailable', stations: [] }, 502);
+    return jsonResponse({ error: 'directory_unavailable', stations: [] }, 502);
   }
 }

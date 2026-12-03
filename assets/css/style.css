@@ -1303,11 +1303,7 @@ body::before {
   }
 }
 
-/* Annuaire mondial des radios */
-.world-directory-section {
-  padding-top: 1.35rem;
-  border-top: 1px solid var(--border);
-}
+/* Indicateur de chargement de l'annuaire mondial */
 .world-loading-badge {
   display: inline-flex;
   align-items: center;

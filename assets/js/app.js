@@ -133,11 +133,12 @@
     } catch (e) { return false; }
   }
 
-  function resolveUrl(value) {
+  function resolveLogoUrl(value) {
     if (!value) return '';
     try {
       const u = new URL(String(value).trim(), location.href);
-      return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+      if (u.origin === location.origin) return u.href;
+      return u.protocol === 'https:' ? u.href : '';
     } catch (e) { return ''; }
   }
 
@@ -172,7 +173,7 @@
       countryCode,
       language: text(raw.language, UNSPECIFIED),
       genre: text(raw.genre, UNSPECIFIED),
-      logoUrl: resolveUrl(raw.logoUrl),
+      logoUrl: resolveLogoUrl(raw.logoUrl),
       website: isHttpUrl(raw.website) ? String(raw.website).trim() : '',
       themes: Array.isArray(raw.themes) ? raw.themes.map(String) : null,
       custom: raw.custom === true,
@@ -200,7 +201,7 @@
     worldQueryKey: '',
     favorites: new Set(),
     filters: { query: '', country: ALL, language: ALL, genre: ALL, theme: '', family: '' },
-    sort: 'alpha',
+    sort: 'popular',
     view: 'home',
     history: [],
     langLabels: new Map(),
@@ -250,9 +251,7 @@
 
   const el = {
     list: $('station-list'), empty: $('empty-state'), count: $('result-count'),
-    worldSection: $('world-directory-section'), worldStatus: $('world-status'),
-    worldLoading: $('world-loading'), worldList: $('world-station-list'),
-    worldEmpty: $('world-empty'), worldMoreWrap: $('world-more-wrap'), btnWorldMore: $('btn-world-more'),
+    worldLoading: $('world-loading'), worldMoreWrap: $('world-more-wrap'), btnWorldMore: $('btn-world-more'),
     search: $('search'), clearSearch: $('btn-clear-search'),
     country: $('filter-country'), language: $('filter-language'), genre: $('filter-genre'),
     reset: $('btn-reset'), filtersSection: $('filters-section'), storageWarning: $('storage-warning'),
@@ -445,6 +444,11 @@
       : '';
   }
 
+  function formatStationCountry(st) {
+    const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
+    return (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
+  }
+
   /* ---------- Éléments d'interface ---------- */
   function icon(name) {
     const i = document.createElement('i');
@@ -493,8 +497,7 @@
     name.textContent = st.name;
     const meta = document.createElement('div');
     meta.className = 'station-meta text-truncate';
-    const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
-    const countryShown = (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
+    const countryShown = formatStationCountry(st);
     const genreLabel = st.genre !== UNSPECIFIED
       ? st.genre
       : (st.world && st.bitrate > 0 ? st.bitrate + ' kbps' : tr('data.unspecified'));
@@ -750,9 +753,25 @@
       .sort(compareStations);
   }
 
-  function dedupedWorldResults() {
-    const curatedStreams = new Set(filteredStations().map((s) => s.streamUrl.replace(/\/$/, '')));
-    return state.worldResults.filter((s) => !curatedStreams.has(s.streamUrl.replace(/\/$/, '')));
+  function customFilteredStations(matched) {
+    const base = matched || filteredStations();
+    return base.filter((s) => s.custom);
+  }
+
+  function dedupedWorldResults(customItems) {
+    const customList = customItems || customFilteredStations();
+    const customStreams = new Set(customList.map((s) => s.streamUrl.replace(/\/$/, '')));
+    return state.worldResults.filter((s) => !customStreams.has(s.streamUrl.replace(/\/$/, '')));
+  }
+
+  function catalogItems() {
+    const matched = filteredStations();
+    const customItems = customFilteredStations(matched);
+    const worldItems = dedupedWorldResults(customItems);
+    const fallbackItems = (state.worldError && worldItems.length === 0)
+      ? matched.filter((s) => !s.custom)
+      : [];
+    return customItems.concat(worldItems, fallbackItems);
   }
 
   function favoriteStations(q) {
@@ -768,7 +787,7 @@
       if (favs.length) return favs;
     }
     if (state.view === 'radios') {
-      const list = filteredStations().concat(dedupedWorldResults());
+      const list = catalogItems();
       if (list.length) return list;
     }
     return [...state.stations].sort(compareStations);
@@ -913,62 +932,72 @@
     return buildWorldSearchParams(0).toString();
   }
 
-  function syncCatalogEmptyState(curatedItems) {
+  function hasActiveCatalogFilters() {
+    const f = state.filters;
+    return !!(f.query.trim() || f.country !== ALL || f.language !== ALL || f.genre !== ALL || f.theme || f.family);
+  }
+
+  function updateCatalogCount(displayItems) {
+    if (state.view === 'favorites') {
+      el.count.textContent = trn('count.favorites', displayItems.length);
+      return;
+    }
+    const worldTotal = state.worldStats && state.worldStats.stations > 0 ? state.worldStats.stations : 0;
+    if (!hasActiveCatalogFilters() && worldTotal) {
+      el.count.textContent = tr('catalog.countWorldTotal', {
+        shown: I18N.number(displayItems.length),
+        total: I18N.number(worldTotal)
+      });
+    } else if (state.worldLoading && displayItems.length === 0) {
+      el.count.textContent = tr('world.loading');
+    } else {
+      el.count.textContent = trn('world.countShown', displayItems.length);
+    }
+  }
+
+  function syncCatalogEmptyState(displayItems) {
     const inFav = state.view === 'favorites';
     const q = normalize(state.filters.query);
-    const total = state.stations.length;
-    if (total === 0 && !inFav && !state.worldResults.length) {
-      el.count.textContent = '';
-      showEmpty('bi-exclamation-triangle', tr('empty.catalog'), false);
-    } else if (curatedItems.length === 0 && inFav) {
+    if (inFav && displayItems.length === 0) {
       if (q && favoriteStations('').length > 0) showEmpty('bi-search', tr('empty.noFavoritesMatch'), false);
       else showEmpty('bi-heart', tr('empty.noFavorites'), true);
-    } else if (curatedItems.length === 0 && (inFav || (!state.worldLoading && dedupedWorldResults().length === 0))) {
+    } else if (!inFav && !state.worldLoading && displayItems.length === 0) {
       showEmpty('bi-search', tr('empty.noMatch'), false);
     } else {
       el.empty.classList.add('d-none');
     }
   }
 
-  function paintWorldDirectory() {
-    if (!el.worldSection) return;
-    const inRadios = state.view === 'radios';
-    el.worldSection.classList.toggle('d-none', !inRadios);
-    if (!inRadios) return;
+  function paintCatalogStations() {
+    const inFav = state.view === 'favorites';
+    const q = normalize(state.filters.query);
+    const items = inFav ? favoriteStations(q) : catalogItems();
 
-    const items = dedupedWorldResults();
     const frag = document.createDocumentFragment();
     items.forEach((st) => {
       const col = createCard(st);
       paintFavoriteButton(col.querySelector('.btn-fav'), st);
       frag.appendChild(col);
     });
-    if (el.worldList) el.worldList.replaceChildren(frag);
+    el.list.replaceChildren(frag);
 
-    if (el.worldLoading) el.worldLoading.classList.toggle('d-none', !state.worldLoading);
-    if (el.worldStatus) {
-      if (state.worldLoading && items.length === 0) {
-        el.worldStatus.textContent = tr('world.loading');
-      } else if (items.length > 0) {
-        el.worldStatus.textContent = trn('world.countShown', items.length);
-      } else {
-        el.worldStatus.textContent = tr('world.subtitle');
-      }
-    }
-    if (el.worldEmpty) {
-      if (!state.worldLoading && items.length === 0) {
-        el.worldEmpty.textContent = tr(state.worldError ? 'world.unavailable' : 'world.noMatch');
-        el.worldEmpty.classList.remove('d-none');
-      } else {
-        el.worldEmpty.classList.add('d-none');
-      }
-    }
+    if (el.worldLoading) el.worldLoading.classList.toggle('d-none', inFav || !state.worldLoading);
     if (el.worldMoreWrap && el.btnWorldMore) {
-      el.worldMoreWrap.classList.toggle('d-none', !state.worldHasMore || items.length === 0);
+      const showMore = !inFav && state.worldHasMore && dedupedWorldResults().length > 0;
+      el.worldMoreWrap.classList.toggle('d-none', !showMore);
       el.btnWorldMore.disabled = state.worldLoading;
     }
 
-    syncCatalogEmptyState(filteredStations());
+    if (el.sortWrap) el.sortWrap.classList.toggle('d-none', items.length === 0 && !state.worldLoading);
+    updateCatalogCount(items);
+    syncCatalogEmptyState(items);
+
+    const orphans = inFav && state.stations.length > 0 ? orphanIds().length : 0;
+    el.orphans.classList.toggle('d-none', orphans === 0);
+    if (orphans > 0) el.orphansText.textContent = trn('orphans.text', orphans);
+    el.viewTitle.textContent = viewTitleText();
+    renderChips();
+    paintNav();
     paintCardStates();
   }
 
@@ -976,7 +1005,7 @@
     const append = !!(opts && opts.append);
     const key = currentWorldQueryKey();
     if (!append && state.worldQueryKey === key && (state.worldResults.length > 0 || state.worldLoading)) {
-      paintWorldDirectory();
+      paintCatalogStations();
       return;
     }
 
@@ -989,7 +1018,7 @@
     }
     state.worldLoading = true;
     state.worldError = false;
-    paintWorldDirectory();
+    paintCatalogStations();
 
     try {
       const sp = buildWorldSearchParams(offset);
@@ -1002,7 +1031,7 @@
         state.worldLoading = false;
         state.worldError = true;
         state.worldHasMore = false;
-        paintWorldDirectory();
+        paintCatalogStations();
         return;
       }
 
@@ -1023,13 +1052,13 @@
       state.worldHasMore = !!body.hasMore;
       state.worldLoading = false;
       state.worldError = false;
-      paintWorldDirectory();
+      paintCatalogStations();
     } catch (e) {
       if (requestId !== worldRequestId) return;
       state.worldLoading = false;
       state.worldError = true;
       state.worldHasMore = false;
-      paintWorldDirectory();
+      paintCatalogStations();
     }
   }
 
@@ -1046,43 +1075,11 @@
   }
 
   function renderList(opts) {
-    const inFav = state.view === 'favorites';
-    const q = normalize(state.filters.query);
-    const items = inFav ? favoriteStations(q) : filteredStations();
-    const frag = document.createDocumentFragment();
-    items.forEach((st) => {
-      const col = createCard(st);
-      paintFavoriteButton(col.querySelector('.btn-fav'), st);
-      frag.appendChild(col);
-    });
-    el.list.replaceChildren(frag);
-
-    const total = state.stations.length;
-    if (el.sortWrap) el.sortWrap.classList.toggle('d-none', total === 0);
-    if (inFav) {
-      el.count.textContent = trn('count.favorites', items.length);
-    } else {
-      el.count.textContent = trn('count.stations', items.length) +
-        (items.length !== total ? ' ' + tr('count.of', { total: total }) : '');
-    }
-
-    syncCatalogEmptyState(items);
-
-    const orphans = inFav && total > 0 ? orphanIds().length : 0;
-    el.orphans.classList.toggle('d-none', orphans === 0);
-    if (orphans > 0) el.orphansText.textContent = trn('orphans.text', orphans);
-    el.viewTitle.textContent = viewTitleText();
-    renderChips();
-    paintNav();
-    paintCardStates();
-
-    if (inFav) {
-      if (el.worldSection) el.worldSection.classList.add('d-none');
-    } else {
+    if (state.view !== 'favorites') {
       const debounce = !!(opts && opts.debounceWorld);
       scheduleWorldDirectoryFetch(!debounce);
-      paintWorldDirectory();
     }
+    paintCatalogStations();
   }
 
   /* ---------- Accueil ---------- */
@@ -1239,9 +1236,7 @@
         const logoBox = makeLogo(st, true);
         el.spotlightLogo.replaceChildren(...logoBox.childNodes);
         el.spotlightName.textContent = st.name;
-        const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
-        const countryShown = (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
-        el.spotlightMeta.textContent = [countryShown, shown(st.language), shown(st.genre)].join(' · ');
+        el.spotlightMeta.textContent = [formatStationCountry(st), shown(st.language), shown(st.genre)].join(' · ');
         paintSpotlightState();
       }
     }
@@ -1356,8 +1351,8 @@
     state.worldCountries.forEach((wc) => bumpCountry(wc.code, wc.name, wc.count, false));
 
     const countryCards = [...byCountry.values()]
-      .map((item) => ({ ...item, total: item.world > 0 ? item.world + item.curated : item.curated }))
-      .sort((a, b) => (b.curated > 0) - (a.curated > 0) || b.total - a.total || displayCountry(a.key, a.rawName).localeCompare(displayCountry(b.key, b.rawName), loc()))
+      .map((item) => ({ ...item, total: item.world > 0 ? item.world : item.curated }))
+      .sort((a, b) => b.total - a.total || displayCountry(a.key, a.rawName).localeCompare(displayCountry(b.key, b.rawName), loc()))
       .map((item) => makeCategoryCard({
         icon: 'bi-geo-alt-fill',
         flag: countryFlag(item.key),
@@ -1725,15 +1720,11 @@
     const st = state.current;
     if (!st) return;
     const view = state.view === 'favorites' && state.favorites.has(st.id) ? 'favorites' : 'radios';
-    if (view === 'radios' && !filteredStations().some((s) => s.id === st.id) && !dedupedWorldResults().some((s) => s.id === st.id)) {
+    if (view === 'radios' && !catalogItems().some((s) => s.id === st.id)) {
       resetFilters();
     }
     if (state.view !== view) goTo(view); else renderList();
-    const cards = [
-      ...el.list.querySelectorAll('.station-card'),
-      ...(el.worldList ? el.worldList.querySelectorAll('.station-card') : [])
-    ];
-    const card = cards.find((c) => c.dataset.id === st.id);
+    const card = [...el.list.querySelectorAll('.station-card')].find((c) => c.dataset.id === st.id);
     if (!card) return;
     card.scrollIntoView({ block: 'nearest' });
     card.classList.add('flash');
@@ -1902,9 +1893,7 @@
       const sLogo = makeLogo(st, true);
       el.sheetLogo.replaceChildren(...sLogo.childNodes);
       if (st) {
-        const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
-        const countryShown = (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
-        el.sheetMeta.textContent = [countryShown, shown(st.language), shown(st.genre)].join(' · ');
+        el.sheetMeta.textContent = [formatStationCountry(st), shown(st.language), shown(st.genre)].join(' · ');
         if (st.website) {
           el.sheetWebsite.href = st.website;
           el.sheetWebsite.classList.remove('d-none');
@@ -2313,7 +2302,8 @@
 
   function playRandomStation() {
     const worldPool = dedupedWorldResults();
-    const combined = state.view === 'radios' && worldPool.length ? state.stations.concat(worldPool) : state.stations;
+    const customPool = state.stations.filter((s) => s.custom);
+    const combined = worldPool.length ? customPool.concat(worldPool) : state.stations;
     const pool = combined.length > 1 && state.current
       ? combined.filter((s) => s.id !== state.current.id)
       : combined;
@@ -2567,8 +2557,15 @@
     showToast(tr('settings.backup.exported'));
   }
 
+  const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+  const MAX_IMPORT_ITEMS = 500;
+
   function importLibraryBackup(file) {
     if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      showToast(tr('settings.backup.invalid'));
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
@@ -2579,7 +2576,7 @@
         }
         let customAdded = 0;
         if (Array.isArray(data.customStations)) {
-          data.customStations.forEach((raw) => {
+          data.customStations.slice(0, MAX_IMPORT_ITEMS).forEach((raw) => {
             const st = normalizeStation(raw);
             if (!st || state.byId.has(st.id)) return;
             state.customStations.push({
@@ -2598,7 +2595,7 @@
         }
         if (Array.isArray(data.worldStations)) {
           const savedIds = new Set(state.worldSaved.map((s) => s && s.id).filter(Boolean));
-          data.worldStations.forEach((raw) => {
+          data.worldStations.slice(0, MAX_IMPORT_ITEMS).forEach((raw) => {
             const st = normalizeStation(raw);
             if (st && st.world && !savedIds.has(st.id)) {
               savedIds.add(st.id);
@@ -2610,8 +2607,8 @@
         if (customAdded > 0 || Array.isArray(data.worldStations)) rebuildCatalog();
         let favAdded = 0;
         if (Array.isArray(data.favorites)) {
-          data.favorites.forEach((id) => {
-            if (typeof id === 'string' && id && !state.favorites.has(id)) {
+          data.favorites.slice(0, MAX_IMPORT_ITEMS).forEach((id) => {
+            if (typeof id === 'string' && id && id.length <= 120 && !state.favorites.has(id)) {
               state.favorites.add(id);
               favAdded++;
             }
@@ -2703,7 +2700,7 @@
     else if (btn.dataset.action === 'favorite') toggleFavorite(id);
     else if (btn.dataset.action === 'remove-custom') removeCustomStation(id);
   }
-  [el.list, el.worldList, el.homeFavoritesList, el.recents, el.momentList, el.picks].forEach((c) => {
+  [el.list, el.homeFavoritesList, el.recents, el.momentList, el.picks].forEach((c) => {
     if (c) c.addEventListener('click', onStationClick);
   });
   if (el.btnWorldMore) {
@@ -3030,42 +3027,51 @@
   }
 
   /* ---------- Initialisation ---------- */
+  async function loadCachedWorldResource({ cacheKey, ttlMs, prop, endpoint, extract, onReady }) {
+    const cached = store.get(cacheKey, null);
+    if (cached && cached[prop] && (Date.now() - Number(cached.ts || 0)) < ttlMs) {
+      onReady(cached[prop]);
+      return;
+    }
+    try {
+      const res = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+      const body = await res.json().catch(() => null);
+      const value = res.ok && body ? extract(body) : null;
+      if (value) {
+        store.set(cacheKey, { ts: Date.now(), [prop]: value });
+        onReady(value);
+      }
+    } catch (e) { /* annuaire mondial facultatif hors ligne */ }
+  }
+
   async function loadWorldBootstrap() {
-    const cachedCountries = store.get(KEYS.worldCountriesCache, null);
-    if (cachedCountries && Array.isArray(cachedCountries.countries) && (Date.now() - Number(cachedCountries.ts || 0)) < WORLD_COUNTRIES_TTL_MS) {
-      state.worldCountries = cachedCountries.countries;
-      fillCountrySelect();
-      syncFilterControls();
-      if (state.view === 'home') renderCategories();
-    } else {
-      try {
-        const res = await fetch('/api/stations?mode=countries', { headers: { Accept: 'application/json' } });
-        const body = await res.json().catch(() => null);
-        if (res.ok && body && Array.isArray(body.countries)) {
-          state.worldCountries = body.countries;
-          store.set(KEYS.worldCountriesCache, { ts: Date.now(), countries: body.countries });
+    await Promise.all([
+      loadCachedWorldResource({
+        cacheKey: KEYS.worldCountriesCache,
+        ttlMs: WORLD_COUNTRIES_TTL_MS,
+        prop: 'countries',
+        endpoint: '/api/stations?mode=countries',
+        extract: (body) => (Array.isArray(body.countries) ? body.countries : null),
+        onReady: (countries) => {
+          state.worldCountries = countries;
           fillCountrySelect();
           syncFilterControls();
           if (state.view === 'home') renderCategories();
         }
-      } catch (e) { /* annuaire mondial facultatif hors ligne */ }
-    }
-
-    const cachedStats = store.get(KEYS.worldStatsCache, null);
-    if (cachedStats && cachedStats.stats && (Date.now() - Number(cachedStats.ts || 0)) < WORLD_STATS_TTL_MS) {
-      state.worldStats = cachedStats.stats;
-      if (state.view === 'home') renderHero();
-    } else {
-      try {
-        const res = await fetch('/api/stations?mode=stats', { headers: { Accept: 'application/json' } });
-        const body = await res.json().catch(() => null);
-        if (res.ok && body && body.stations > 0) {
-          state.worldStats = body;
-          store.set(KEYS.worldStatsCache, { ts: Date.now(), stats: body });
+      }),
+      loadCachedWorldResource({
+        cacheKey: KEYS.worldStatsCache,
+        ttlMs: WORLD_STATS_TTL_MS,
+        prop: 'stats',
+        endpoint: '/api/stations?mode=stats',
+        extract: (body) => (body.stations > 0 ? body : null),
+        onReady: (stats) => {
+          state.worldStats = stats;
           if (state.view === 'home') renderHero();
+          else if (state.view === 'radios') updateCatalogCount(catalogItems());
         }
-      } catch (e) { /* facultatif hors ligne */ }
-    }
+      })
+    ]);
   }
 
   async function resolveLinkedWorldStation(linkedId) {
@@ -3093,13 +3099,13 @@
     initMediaSession();
 
     const savedCustom = store.get(KEYS.custom, []);
-    state.customStations = Array.isArray(savedCustom) ? savedCustom : [];
+    state.customStations = Array.isArray(savedCustom) ? savedCustom.filter((r) => normalizeStation(r)) : [];
     const savedWorld = store.get(KEYS.worldSaved, []);
-    state.worldSaved = Array.isArray(savedWorld) ? savedWorld : [];
+    state.worldSaved = Array.isArray(savedWorld) ? savedWorld.filter((r) => normalizeStation(r)) : [];
     rebuildCatalog();
 
     const favs = store.get(KEYS.favorites, []);
-    state.favorites = new Set((Array.isArray(favs) ? favs : []).filter((id) => typeof id === 'string' && id));
+    state.favorites = new Set((Array.isArray(favs) ? favs : []).filter((id) => typeof id === 'string' && id && id.length <= 120));
     if (!store.available()) showStorageWarning();
     const hist = store.get(KEYS.history, []);
     state.history = (Array.isArray(hist) ? hist : []).filter((id) => typeof id === 'string').slice(0, HISTORY_MAX);
@@ -3115,8 +3121,8 @@
       state.weatherLoc = savedWeatherLoc;
     }
 
-    const savedSort = store.get(KEYS.sort, 'alpha');
-    state.sort = savedSort === 'popular' || savedSort === 'recent' ? savedSort : 'alpha';
+    const savedSort = store.get(KEYS.sort, 'popular');
+    state.sort = savedSort === 'alpha' || savedSort === 'recent' ? savedSort : 'popular';
     if (el.sortSelect) el.sortSelect.value = state.sort;
 
     applyView(viewFromHash(), false);

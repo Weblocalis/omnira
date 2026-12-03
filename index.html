@@ -417,12 +417,18 @@
       </section>
 
       <div class="catalog-meta-bar my-3">
-        <p id="result-count" class="text-muted-ui small mb-0" role="status" aria-live="polite"></p>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <p id="result-count" class="text-muted-ui small mb-0" role="status" aria-live="polite"></p>
+          <span id="world-loading" class="world-loading-badge d-none" role="status" aria-live="polite">
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <span data-i18n="world.loading">Searching worldwide…</span>
+          </span>
+        </div>
         <div id="sort-wrap" class="catalog-sort-wrap">
           <label for="sort-stations" class="visually-hidden" data-i18n="sort.label">Sort stations</label>
           <select id="sort-stations" class="form-select form-select-sm sort-select" aria-label="Sort stations" data-i18n-aria-label="sort.label">
-            <option value="alpha" data-i18n="sort.alpha">Sort: Alphabetical (A–Z)</option>
             <option value="popular" data-i18n="sort.popular">Sort: Most Popular</option>
+            <option value="alpha" data-i18n="sort.alpha">Sort: Alphabetical (A–Z)</option>
             <option value="recent" data-i18n="sort.recent">Sort: Recently Added</option>
           </select>
         </div>
@@ -442,31 +448,13 @@
     <p id="empty-text" class="mb-3"></p>
     <a id="empty-action" href="#radios" class="btn btn-accent btn-touch d-none" data-i18n="empty.browse">Browse Stations</a>
   </div>
+  <div id="world-more-wrap" class="text-center mt-3 d-none">
+    <button id="btn-world-more" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center gap-2">
+      <i class="bi bi-broadcast" aria-hidden="true"></i>
+      <span data-i18n="world.loadMore">Load more stations</span>
+    </button>
+  </div>
 </section>
-
-      <section id="world-directory-section" class="world-directory-section mt-4 d-none" aria-labelledby="h-world-dir">
-        <div class="section-head">
-          <div>
-            <h3 id="h-world-dir" class="section-title mb-0 d-flex align-items-center gap-2">
-              <i class="bi bi-globe-europe-africa text-accent" aria-hidden="true"></i>
-              <span data-i18n="world.title">Worldwide Radio Directory</span>
-            </h3>
-            <p id="world-status" class="small text-muted-ui mb-0" data-i18n="world.subtitle">Live public streams from every country, updated continuously.</p>
-          </div>
-          <span id="world-loading" class="world-loading-badge d-none" role="status" aria-live="polite">
-            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-            <span data-i18n="world.loading">Searching worldwide…</span>
-          </span>
-        </div>
-        <div id="world-station-list" class="row g-2 row-cols-1 row-cols-md-2 row-cols-xl-3"></div>
-        <p id="world-empty" class="small text-muted-ui py-3 mb-0 d-none"></p>
-        <div id="world-more-wrap" class="text-center mt-3 d-none">
-          <button id="btn-world-more" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center gap-2">
-            <i class="bi bi-broadcast" aria-hidden="true"></i>
-            <span data-i18n="world.loadMore">Load more stations</span>
-          </button>
-        </div>
-      </section>
 
       <aside id="ad-catalog-container" class="ad-slot-wrap mt-4 d-none" aria-label="Advertisement" data-i18n-aria-label="ads.label"></aside>
 
