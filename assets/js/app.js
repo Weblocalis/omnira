@@ -1534,7 +1534,9 @@
   }
 
   function openFiltered(patch) {
+    const defaultCountry = state.localCountryAutoSelected ? state.localCountryCode : ALL;
     resetFilters();
+    state.filters.country = defaultCountry;
     if (Object.prototype.hasOwnProperty.call(patch, 'country')) state.localCountryAutoSelected = false;
     Object.assign(state.filters, patch);
     syncFilterControls();
@@ -1606,7 +1608,6 @@
 
   function resetFilters() {
     state.filters = { query: '', country: ALL, language: ALL, genre: ALL, theme: '', family: '' };
-    state.localCountryAutoSelected = false;
     syncFilterControls();
   }
 
@@ -1615,6 +1616,7 @@
     if (!st) return;
     const view = state.view === 'favorites' && state.favorites.has(st.id) ? 'favorites' : 'radios';
     if (view === 'radios' && !catalogItems().some((s) => s.id === st.id)) {
+      state.localCountryAutoSelected = false;
       resetFilters();
     }
     if (state.view !== view) goTo(view); else renderList();
@@ -3020,7 +3022,11 @@
     state.filters.genre = v.startsWith('g:') ? v.slice(2) : ALL;
     renderList();
   });
-  el.reset.addEventListener('click', () => { resetFilters(); renderList(); });
+  el.reset.addEventListener('click', () => {
+    state.localCountryAutoSelected = false;
+    resetFilters();
+    renderList();
+  });
   if (el.sortSelect) {
     el.sortSelect.addEventListener('change', () => {
       const val = el.sortSelect.value;
