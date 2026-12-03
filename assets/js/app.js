@@ -1881,13 +1881,15 @@
     if (!st || state.status !== 'playing' || st.hls || st.insecure) return;
     if (document.visibilityState === 'hidden') return;
     if (nowPlayingAbort) { try { nowPlayingAbort.abort(); } catch (e) { /* ignored */ } }
-    nowPlayingAbort = new AbortController();
+    const controller = new AbortController();
+    nowPlayingAbort = controller;
     const targetStationId = st.id;
     try {
       const res = await fetch('/api/now-playing?url=' + encodeURIComponent(st.streamUrl), {
         headers: { Accept: 'application/json' },
-        signal: nowPlayingAbort.signal
+        signal: controller.signal
       });
+      if (nowPlayingAbort !== controller) return;
       if (!res.ok) {
         if (state.current && state.current.id === targetStationId && state.status === 'playing') {
           clearStaleNowPlayingMetadata(targetStationId);
@@ -1896,6 +1898,7 @@
         return;
       }
       const body = await res.json().catch(() => null);
+      if (nowPlayingAbort !== controller) return;
       if (!body) {
         if (state.current && state.current.id === targetStationId && state.status === 'playing') {
           clearStaleNowPlayingMetadata(targetStationId);
@@ -1918,10 +1921,12 @@
         }
       }
     } catch (e) {
-      if (state.current && state.current.id === targetStationId && state.status === 'playing') {
+      if (nowPlayingAbort === controller && state.current && state.current.id === targetStationId && state.status === 'playing') {
         clearStaleNowPlayingMetadata(targetStationId);
         clearStreamStationInfo(targetStationId);
       }
+    } finally {
+      if (nowPlayingAbort === controller) nowPlayingAbort = null;
     }
   }
 
@@ -1929,9 +1934,10 @@
     stopNowPlayingPoll();
     const st = state.current;
     if (!st || st.hls || st.insecure || state.status !== 'playing') return;
+    const stationId = st.id;
     nowPlayingTimer = setTimeout(async () => {
       await pollNowPlayingOnce();
-      if (state.current && state.status === 'playing' && !state.current.hls) {
+      if (state.current && state.current.id === stationId && state.status === 'playing' && !state.current.hls) {
         scheduleNowPlayingPoll(NOW_PLAYING_POLL_MS);
       }
     }, delayMs);
