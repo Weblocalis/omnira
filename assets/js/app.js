@@ -239,8 +239,7 @@
     spotlightStation: null,
     explorerTab: 'themes',
     expanded: { genres: false, countries: false, languages: false },
-    localCountryCode: '',
-    localCountryAutoSelected: true
+    localCountryCode: ''
   };
 
   const audio = new Audio();
@@ -1553,10 +1552,7 @@
   }
 
   function openFiltered(patch) {
-    const defaultCountry = state.localCountryAutoSelected ? state.localCountryCode : ALL;
     resetFilters();
-    state.filters.country = defaultCountry;
-    if (Object.prototype.hasOwnProperty.call(patch, 'country')) state.localCountryAutoSelected = false;
     Object.assign(state.filters, patch);
     syncFilterControls();
     if (state.view === 'radios') applyView('radios', true); else goTo('radios');
@@ -1635,7 +1631,6 @@
     if (!st) return;
     const view = state.view === 'favorites' && state.favorites.has(st.id) ? 'favorites' : 'radios';
     if (view === 'radios' && !catalogItems().some((s) => s.id === st.id)) {
-      state.localCountryAutoSelected = false;
       resetFilters();
     }
     if (state.view !== view) goTo(view); else renderList();
@@ -3038,7 +3033,6 @@
   });
 
   el.country.addEventListener('change', () => {
-    state.localCountryAutoSelected = false;
     state.filters.country = el.country.value;
     renderList();
   });
@@ -3050,7 +3044,6 @@
     renderList();
   });
   el.reset.addEventListener('click', () => {
-    state.localCountryAutoSelected = false;
     resetFilters();
     renderList();
   });
@@ -3424,16 +3417,10 @@
     if (el.sortSelect) el.sortSelect.value = state.sort;
 
     state.localCountryCode = detectLocalCountryCode();
-    state.filters.country = state.localCountryCode || ALL;
     applyView(viewFromHash(), false);
     resolveEdgeCountryCode().then((countryCode) => {
       if (!countryCode) return;
       state.localCountryCode = countryCode;
-      if (state.localCountryAutoSelected) {
-        state.filters.country = countryCode;
-        syncFilterControls();
-        if (state.view === 'radios') renderList();
-      }
       if (state.view === 'home') renderHomeLocal();
     });
     loadWorldBootstrap();
