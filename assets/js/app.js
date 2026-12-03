@@ -2260,7 +2260,7 @@
     const st = state.current;
     if (!st || !el.sheetMeta) return;
     const dynamic = state.streamStationInfo || {};
-    const parts = [formatStationCountry(st), shown(st.language), shown(st.genre || dynamic.genre)];
+    const parts = [formatStationCountry(st), shown(st.language), shown(st.genre === UNSPECIFIED ? (dynamic.genre || st.genre) : st.genre)];
     const tech = formatStationTech(st);
     if (tech) parts.push(tech);
     el.sheetMeta.textContent = parts.filter(Boolean).join(' · ');
