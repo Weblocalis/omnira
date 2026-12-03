@@ -1286,7 +1286,7 @@ body::before {
 .cat-title { font-weight: 600; line-height: 1.22; font-size: .92rem; letter-spacing: -0.01em; }
 .cat-sub { font-size: .78rem; color: var(--muted); line-height: 1.25; font-variant-numeric: tabular-nums; }
 .chip { display: inline-flex; align-items: center; gap: .4rem; background: var(--surface-2); color: var(--text);
-  border: 1px solid var(--border); border-radius: 2rem; padding: .3rem .75rem; font-size: .85rem; min-height: 36px; }
+  border: 1px solid var(--border); border-radius: 2rem; padding: .3rem .75rem; font-size: .85rem; min-height: 44px; }
 .chip:hover { border-color: var(--accent); }
 
 /* Barre de filtres du catalogue (une ligne sur ordinateur) */
