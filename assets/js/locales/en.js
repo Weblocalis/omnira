@@ -194,6 +194,7 @@ I18N.register('en', { nativeName: 'English' }, {
 
   'nowPlaying.title': 'Now Playing',
   'nowPlaying.searchTrack': 'Search track',
+  'nowPlaying.program': 'Programme',
   'nowPlaying.similarTitle': 'Similar stations',
   'nowPlaying.similarSwitch': 'Switch',
   'nowPlaying.locate': 'Locate in catalog',
