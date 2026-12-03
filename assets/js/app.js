@@ -1461,6 +1461,16 @@
     const themeCounts = new Map(THEMES.map((t) => [t.id, 0]));
     const familyCounts = new Map(FAMILIES.map((f) => [f.id, 0]));
     const loose = new Map();
+    const byCountry = new Map();
+    const byLang = new Map();
+    const bumpCountry = (key, rawName, countToAdd, isCurated) => {
+      if (!key) return;
+      const cur = byCountry.get(key) || { key, rawName, curated: 0, world: 0 };
+      if (isCurated) cur.curated += countToAdd;
+      else cur.world = Math.max(cur.world, countToAdd);
+      if (!cur.rawName && rawName) cur.rawName = rawName;
+      byCountry.set(key, cur);
+    };
     st.forEach((station) => {
       THEMES.forEach((theme) => {
         if (station.themeIds.includes(theme.id)) themeCounts.set(theme.id, themeCounts.get(theme.id) + 1);
@@ -1471,6 +1481,9 @@
       if (station.looseGenre) {
         loose.set(station.looseGenre, (loose.get(station.looseGenre) || 0) + 1);
       }
+      const countryKey = station.countryCode || station.country;
+      bumpCountry(countryKey, station.country, 1, true);
+      station.langs.forEach((key) => byLang.set(key, (byLang.get(key) || 0) + 1));
     });
 
     fillSection(el.themes, THEMES.filter((t) => themeCounts.get(t.id) > 0)
@@ -1483,19 +1496,6 @@
       genreCards.push(makeCategoryCard({ icon: 'bi-vinyl', title: shown(g), lines: [count(n)], patch: { genre: g } })));
     fillCollapsibleCategory(el.genres, el.btnToggleGenres, genreCards, CATEGORY_CAPS.genres, 'genres');
 
-    const byCountry = new Map();
-    const bumpCountry = (key, rawName, countToAdd, isCurated) => {
-      if (!key) return;
-      const cur = byCountry.get(key) || { key, rawName, curated: 0, world: 0 };
-      if (isCurated) cur.curated += countToAdd;
-      else cur.world = Math.max(cur.world, countToAdd);
-      if (!cur.rawName && rawName) cur.rawName = rawName;
-      byCountry.set(key, cur);
-    };
-    st.forEach((s) => {
-      const key = s.countryCode || s.country;
-      bumpCountry(key, s.country, 1, true);
-    });
     state.worldCountries.forEach((wc) => bumpCountry(wc.code, wc.name, wc.count, false));
 
     const countryCards = [...byCountry.values()]
@@ -1510,8 +1510,6 @@
       }));
     fillCollapsibleCategory(el.countries, el.btnToggleCountries, countryCards, CATEGORY_CAPS.countries, 'countries');
 
-    const byLang = new Map();
-    st.forEach((s) => s.langs.forEach((k) => byLang.set(k, (byLang.get(k) || 0) + 1)));
     const langCards = [...byLang.entries()].sort((a, b) => b[1] - a[1] || langLabel(a[0]).localeCompare(langLabel(b[0]), loc()))
       .map(([k, n]) => makeCategoryCard({ icon: k === INSTRUMENTAL_KEY ? 'bi-music-note-beamed' : 'bi-translate',
         title: langLabel(k), lines: [count(n)], patch: { language: k } }));
