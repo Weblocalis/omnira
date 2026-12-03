@@ -274,6 +274,7 @@ I18N.register('fr', { nativeName: 'Français' }, {
 
   'app.getAndroid': 'Télécharger l\'application Android sur Google Play',
   'legal.title': 'Informations légales',
+  'legal.credit': 'Propulsé et développé par Weblocalis.',
   'legal.tagline': 'Omnira - Your World of Radio.',
   'legal.privacy': 'Politique de confidentialité (en anglais)',
   'legal.notice': 'Mentions légales (en anglais)',
