@@ -2,7 +2,7 @@
 
 > « Omnira » est un nom provisoire : tout renommage se fait en une commande (voir [Nom et domaine](#nom-et-domaine)).
 
-Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. La météo utilise Open-Meteo via une Cloudflare Pages Function (`functions/api/weather.js`) et un module partagé avec le serveur Express de développement (`functions/_shared/weather.js`). Aucun compte ni secret API n'est nécessaire pour l'API gratuite non commerciale. Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
+Application principalement statique : HTML, CSS et JavaScript natif, Bootstrap 5.3.3. Les dépendances frontend sont hébergées dans `assets/vendor/`. Déployé sur Cloudflare Pages, installable comme application (PWA) et empaqueté en application Android (TWA, `.well-known/assetlinks.json`).
 
 ## Arborescence
 
@@ -28,8 +28,7 @@ assets/
   vendor/                  Bootstrap 5.3.3, sous-ensemble Bootstrap Icons 1.11.3, hls.js 1.7.3 (+ licences)
 tools/                     scripts de maintenance (Node / Python, non nécessaires au site)
 functions/api/stations.js  endpoint annuaire mondial Radio Browser Cloudflare Pages
-functions/api/weather.js   endpoint météo Cloudflare Pages en production
-functions/_shared/         logique partagée (http.js, radio-directory.js, weather.js)
+functions/_shared/         logique partagée (http.js, radio-directory.js, now-playing.js)
 tests/                     tests unitaires (*.test.mjs) et test navigateur (smoke.mjs)
 ```
 
@@ -96,18 +95,16 @@ TWA (Trusted Web Activity) qui affiche **https://omnira-88c.pages.dev**. Conséq
 
 1. Workers & Pages > Create > Pages > Connect to Git, choisir ce dépôt.
 2. Framework preset **None**, Build command **vide**, Build output directory **`/`**. Aucun workflow GitHub Actions n'est requis.
-3. Aucune variable secrète n'est nécessaire pour la météo Open-Meteo. L'API gratuite est limitée à un usage non commercial (10 000 appels/jour maximum) ; tout usage commercial ou avec publicité nécessite une licence commerciale Open-Meteo. Vérifier les conditions avant d'activer AdSense ou toute monétisation.
-4. Après l'achat du domaine : Pages > Custom domains > ajouter le domaine, puis `node tools/rebrand.mjs --domain …`, commit.
-5. Ne pas rediriger `omnira-88c.pages.dev` vers le nouveau domaine (voir « Application Android »).
-6. Déclarer le site dans Google Search Console et y soumettre `https://<domaine>/sitemap.xml`.
+3. Après l'achat du domaine : Pages > Custom domains > ajouter le domaine, puis `node tools/rebrand.mjs --domain …`, commit.
+4. Ne pas rediriger `omnira-88c.pages.dev` vers le nouveau domaine (voir « Application Android »).
+5. Déclarer le site dans Google Search Console et y soumettre `https://<domaine>/sitemap.xml`.
 
-Cloudflare Pages détecte automatiquement le dossier `functions/` : la route `GET /api/weather` est publiée comme Function. Le serveur Express reste disponible pour le développement local avec `npm start` ; il utilise le même proxy Open-Meteo sans variable d'environnement. Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`). À chaque modification d'un fichier frontend précaché, incrémenter `CACHE_VERSION` dans `service-worker.js`.
+Cloudflare Pages détecte automatiquement le dossier `functions/` pour les API radio. Le serveur Express reste disponible pour le développement local avec `npm start`. Cloudflare Pages sert les pages sans extension (`/privacy-policy.html` → `/privacy-policy`). À chaque modification d'un fichier frontend précaché, incrémenter `CACHE_VERSION` dans `service-worker.js`.
 
 ## Sécurité et confidentialité
 
 - **CSP stricte** (`_headers`) : styles, polices et code applicatif depuis le site ; les scripts et cadres officiels Google AdSense sont autorisés dans la CSP pour l'activation publicitaire, sans script ni style inline.
   Les flux audio (`media-src https:`) et HLS (`connect-src https:`) restent autorisés vers toutes les radios.
-- Favoris, historique, réglages, consentement publicitaire (`radio.adConsent`) et météo locale (`radio.weatherLocation`) restent dans le `localStorage` de l'appareil.
 
 ## Publicité Google AdSense (prête à activer)
 
@@ -129,7 +126,7 @@ n'existent qu'en anglais.
 
 | Commande | Rôle |
 |---|---|
-| `npm test` | Tests unitaires Node.js (annuaire mondial Radio Browser et API météo Open-Meteo) |
+| `npm test` | Tests unitaires Node.js (annuaire mondial Radio Browser et métadonnées ICY) |
 | `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
 | `node tools/check-streams.mjs [ids…]` | Lit chaque flux dans Chromium et signale ceux qui ne passent pas (`NOHLS=1` force hls.js) |
 | `node tools/rebrand.mjs …` | Renomme l'app / fixe le domaine partout |
