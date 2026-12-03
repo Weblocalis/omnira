@@ -114,10 +114,13 @@ export async function handleNowPlayingRequest(request, options = {}) {
     }
 
     const station = cleanText(res.headers.get('icy-name'), 90);
+    const genre = cleanText(res.headers.get('icy-genre'), 60);
+    const description = cleanText(res.headers.get('icy-description'), 180);
+    const stationInfo = { station, genre, description };
     const metaint = Number.parseInt(res.headers.get('icy-metaint') || '', 10);
     if (!Number.isFinite(metaint) || metaint < 256 || metaint > MAX_METAINT_BYTES) {
       if (typeof res.body.cancel === 'function') res.body.cancel().catch(() => {});
-      const payload = { title: '', station };
+      const payload = { title: '', ...stationInfo };
       setCached(target, payload);
       return jsonResponse(payload, 200, 15);
     }
@@ -150,7 +153,7 @@ export async function handleNowPlayingRequest(request, options = {}) {
         neededBytes = Math.min(MAX_READ_BYTES, metaint + 1 + metaBytesLen);
         headerParsed = true;
         if (metaBytesLen === 0) {
-          const payload = { title: '', station };
+          const payload = { title: '', ...stationInfo };
           setCached(target, payload);
           return jsonResponse(payload, 200, 15);
         }
@@ -164,7 +167,7 @@ export async function handleNowPlayingRequest(request, options = {}) {
       title = parseIcyStreamTitle(decodeMetadataBytes(metaSlice));
     }
 
-    const payload = { title, station };
+    const payload = { title, ...stationInfo };
     setCached(target, payload);
     return jsonResponse(payload, 200, 15);
   } catch (err) {
