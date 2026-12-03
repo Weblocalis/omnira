@@ -192,6 +192,7 @@ I18N.register('fr', { nativeName: 'Français' }, {
 
   'nowPlaying.title': 'En lecture',
   'nowPlaying.searchTrack': 'Rechercher ce titre',
+  'nowPlaying.program': 'Émission',
   'nowPlaying.similarTitle': 'Stations similaires',
   'nowPlaying.similarSwitch': 'Changer',
   'nowPlaying.locate': 'Voir dans le catalogue',
