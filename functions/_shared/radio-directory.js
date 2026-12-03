@@ -268,6 +268,14 @@ export async function handleStationsRequest(request, options = {}) {
       const effectiveName = overrides.name !== undefined ? overrides.name : q;
       if (effectiveTag) sp.set('tag', effectiveTag);
       if (effectiveName) sp.set('name', effectiveName);
+
+      // Use Radio Browser's dedicated exact-country endpoint for the default country view.
+      // It avoids fuzzy country search behavior and supports paging/sorting directly.
+      if (countryCode && !country && !language && !effectiveTag && !effectiveName) {
+        sp.delete('countrycode');
+        sp.delete('is_https');
+        return '/json/stations/bycountrycodeexact/' + encodeURIComponent(countryCode) + '?' + sp.toString();
+      }
       return '/json/stations/search?' + sp.toString();
     };
 
