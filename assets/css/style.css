@@ -1219,7 +1219,7 @@ body::before {
   font-size: .86rem;
   font-weight: 600;
   padding: .42rem .9rem;
-  min-height: 38px;
+  min-height: 44px;
   border-radius: .55rem;
   white-space: nowrap;
   flex: 0 0 auto;
