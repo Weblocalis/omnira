@@ -2081,6 +2081,13 @@
     updateMediaSession();
   }
 
+  function clearStreamStationInfo(stationId) {
+    if (!state.current || state.current.id !== stationId || state.status !== 'playing') return;
+    if (!state.streamStationInfo) return;
+    state.streamStationInfo = null;
+    paintStationDetails();
+  }
+
   function clearStaleNowPlayingMetadata(stationId) {
     if (state.nowPlayingForId !== stationId || !state.nowPlayingUpdatedAt) return;
     if (Date.now() - state.nowPlayingUpdatedAt < NOW_PLAYING_STALE_MS) return;
@@ -2109,6 +2116,7 @@
       if (!res.ok) {
         if (state.current && state.current.id === targetStationId && state.status === 'playing') {
           clearStaleNowPlayingMetadata(targetStationId);
+          clearStreamStationInfo(targetStationId);
         }
         return;
       }
@@ -2116,6 +2124,7 @@
       if (!body) {
         if (state.current && state.current.id === targetStationId && state.status === 'playing') {
           clearStaleNowPlayingMetadata(targetStationId);
+          clearStreamStationInfo(targetStationId);
         }
         return;
       }
@@ -2129,11 +2138,14 @@
         if (stationInfo.genre || stationInfo.description) {
           state.streamStationInfo = stationInfo;
           paintStationDetails();
+        } else {
+          clearStreamStationInfo(targetStationId);
         }
       }
     } catch (e) {
       if (state.current && state.current.id === targetStationId && state.status === 'playing') {
         clearStaleNowPlayingMetadata(targetStationId);
+        clearStreamStationInfo(targetStationId);
       }
     }
   }
