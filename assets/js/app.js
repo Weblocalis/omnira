@@ -33,6 +33,7 @@
   const RECONNECT_DELAYS_MS = [1000, 2200, 4500];
   const STALL_THRESHOLD_MS = 12000;
   const NOW_PLAYING_POLL_MS = 25000;
+  const NOW_PLAYING_STALE_MS = NOW_PLAYING_POLL_MS * 3;
   const MAX_AUTO_FAILOVERS = 2;
   const ALL = '';
   const UNSPECIFIED = '__unspecified__';
@@ -234,6 +235,7 @@
     nowPlayingArtist: '',
     nowPlayingProgram: '',
     nowPlayingForId: '',
+    nowPlayingUpdatedAt: 0;
     streamStationInfo: null,
     sleepEndsAt: 0,
     sleepMinutes: 0,
@@ -2067,12 +2069,26 @@
     if (!st) return;
     const info = parseNowPlayingMetadata(rawTitle, rawArtist, rawProgram);
     if (!info.title && !info.artist && !info.program) return;
+    state.nowPlayingUpdatedAt = Date.now();
     if (state.nowPlayingForId === st.id && state.nowPlayingTrack === info.title &&
         state.nowPlayingArtist === info.artist && state.nowPlayingProgram === info.program) return;
     state.nowPlayingForId = st.id;
     state.nowPlayingTrack = info.title;
     state.nowPlayingArtist = info.artist;
     state.nowPlayingProgram = info.program;
+    paintTrackInfo();
+    updateLiveMeta();
+    updateMediaSession();
+  }
+
+  function clearStaleNowPlayingMetadata(stationId) {
+    if (state.nowPlayingForId !== stationId || !state.nowPlayingUpdatedAt) return;
+    if (Date.now() - state.nowPlayingUpdatedAt < NOW_PLAYING_STALE_MS) return;
+    state.nowPlayingTrack = '';
+    state.nowPlayingArtist = '';
+    state.nowPlayingProgram = '';
+    state.nowPlayingForId = '';
+    state.nowPlayingUpdatedAt = 0;
     paintTrackInfo();
     updateLiveMeta();
     updateMediaSession();
@@ -2094,6 +2110,7 @@
       const body = await res.json().catch(() => null);
       if (body && state.current && state.current.id === targetStationId && state.status === 'playing') {
         if (body.title) applyNowPlayingTrack(body.title);
+        else clearStaleNowPlayingMetadata(targetStationId);
         const stationInfo = {
           genre: String(body.genre || '').trim().slice(0, 60),
           description: String(body.description || '').trim().slice(0, 180)
@@ -2670,6 +2687,7 @@
     state.nowPlayingArtist = '';
     state.nowPlayingProgram = '';
     state.nowPlayingForId = '';
+    state.nowPlayingUpdatedAt = 0;
     state.streamStationInfo = null;
     releaseAudio();
     paintTrackInfo();
