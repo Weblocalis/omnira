@@ -145,6 +145,6 @@ conservé pour permettre la reprise ; après plus de 20 s, il est relancé pour 
 ## Limitations connues
 
 - Certaines radios sont géo-restreintes (ex. Hotmix hors de France, peut-être Europa Plus hors de Russie).
-- Pas de titre du morceau en cours (métadonnées ICY non accessibles depuis l'élément audio).
+- Les titres, artistes et informations d'émission dépendent des métadonnées fournies par chaque radio : certaines stations n'en transmettent pas, et les informations anciennes sont effacées lorsqu'elles deviennent obsolètes.
 - Pas d'écoute hors ligne (seule l'interface est en cache).
 - Les pages légales contiennent des marqueurs `[…]` à compléter avant publication (rechercher `legal-placeholder`).
