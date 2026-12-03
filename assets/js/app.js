@@ -17,15 +17,12 @@
     worldSaved: 'radio.worldSaved',
     worldCountriesCache: 'radio.worldCountriesCache',
     worldStatsCache: 'radio.worldStatsCache',
-    weatherLoc: 'radio.weatherLocation',
-    weatherCache: 'radio.weatherCache',
     adConsent: 'radio.adConsent',
     sort: 'radio.sort',
     autoFailover: 'radio.autoFailover',
     dataSaver: 'radio.dataSaver',
     worldLastCache: 'radio.worldLastCache'
   };
-  const WEATHER_CACHE_TTL_MS = 20 * 60 * 1000;
   const WORLD_COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
   const WORLD_STATS_TTL_MS = 60 * 60 * 1000;
   const WORLD_PAGE_SIZE = 36;
@@ -242,10 +239,6 @@
     spotlightStation: null,
     explorerTab: 'themes',
     expanded: { genres: false, countries: false, languages: false },
-    weatherLoc: null,
-    weatherData: null,
-    weatherStatus: 'idle',
-    weatherErrorKey: '',
     localCountryCode: ''
   };
 
@@ -284,11 +277,6 @@
     navHome: $('nav-home'), headerFav: $('header-fav'),
     topNavHome: $('top-nav-home'), topNavRadios: $('top-nav-radios'), topNavFavorites: $('top-nav-favorites'), topFavCount: $('top-fav-count'),
     homeView: $('home-view'), catalogView: $('catalog-view'), viewTitle: $('view-title'), chips: $('active-chips'),
-    homeWeather: $('home-weather'), weatherIcon: $('weather-icon'), weatherTemp: $('weather-temp'),
-    weatherPlace: $('h-weather'), weatherCondition: $('weather-condition'), weatherDetails: $('weather-details'),
-    btnWeatherGeo: $('btn-weather-geo'), btnWeatherToggleCity: $('btn-weather-toggle-city'),
-    btnWeatherRefresh: $('btn-weather-refresh'), weatherCityBox: $('weather-city-box'),
-    weatherCityInput: $('weather-city-input'), btnWeatherCityGo: $('btn-weather-city-go'),
     homeHero: $('home-hero'), heroKicker: $('hero-kicker'), heroSummary: $('hero-summary'),
     heroSpotlight: $('hero-spotlight'), spotlightLogo: $('spotlight-logo'), spotlightName: $('spotlight-name'),
     spotlightMeta: $('spotlight-meta'), btnSpotlightPlay: $('btn-spotlight-play'), spotlightPlayLabel: $('spotlight-play-label'),
@@ -1339,9 +1327,6 @@
   };
 
   function detectLocalCountryCode() {
-    if (state.weatherData && /^[A-Z]{2}$/.test(state.weatherData.countryCode || '')) {
-      return state.weatherData.countryCode;
-    }
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
       if (tz && TIMEZONE_TO_COUNTRY[tz]) return TIMEZONE_TO_COUNTRY[tz];
@@ -1502,257 +1487,7 @@
     applyExplorerTab(state.explorerTab);
   }
 
-  /* ---------- Météo locale (Open-Meteo) ---------- */
-  function guessCityFromTimeZone() {
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-      if (!tz || /^(UTC|GMT|Etc\/)/i.test(tz) || !tz.includes('/')) return 'Paris';
-      const city = tz.split('/').pop().replace(/_/g, ' ').trim();
-      return city || 'Paris';
-    } catch (e) {
-      return 'Paris';
-    }
-  }
-
-  function weatherFallbackIconName(type, isDaytime) {
-    const t = String(type || '').toUpperCase();
-    if (t.includes('THUNDER')) return 'bi-lightning-charge-fill';
-    if (t.includes('CLOUD') || t.includes('FOG') || t.includes('MIST') || t.includes('HAZE') || t.includes('RAIN') || t.includes('DRIZZLE') || t.includes('SHOWER') || t.includes('SNOW')) {
-      return 'bi-cloud-haze2';
-    }
-    return isDaytime === false ? 'bi-moon-stars' : 'bi-sun';
-  }
-
-  function formatTemp(deg, unit) {
-    if (!Number.isFinite(deg)) return '--°';
-    const suffix = unit === 'FAHRENHEIT' ? '°F' : '°C';
-    return Math.round(deg) + suffix;
-  }
-
-  function paintWeather() {
-    if (!el.homeWeather) return;
-    const data = state.weatherData;
-    const st = state.weatherStatus;
-
-    if (st === 'loading' && !data) {
-      el.weatherTemp.textContent = '--°';
-      el.weatherPlace.textContent = tr('weather.title');
-      el.weatherCondition.textContent = tr(state.weatherErrorKey || 'weather.loading');
-      el.weatherDetails.classList.add('d-none');
-      el.weatherIcon.replaceChildren(icon('bi-sun'));
-      return;
-    }
-
-    if (!data) {
-      el.weatherTemp.textContent = '--°';
-      el.weatherPlace.textContent = tr('weather.title');
-      el.weatherCondition.textContent = tr(state.weatherErrorKey || 'weather.prompt');
-      el.weatherDetails.classList.add('d-none');
-      el.weatherIcon.replaceChildren(icon('bi-cloud-haze2'));
-      return;
-    }
-
-    el.weatherTemp.textContent = formatTemp(data.temperature && data.temperature.degrees, data.temperature && data.temperature.unit);
-    el.weatherPlace.textContent = data.locationName || tr('weather.title');
-    const condText = (data.condition && data.condition.text) ? data.condition.text : tr('weather.title');
-    el.weatherCondition.textContent = state.weatherErrorKey ? tr(state.weatherErrorKey) : condText;
-
-    const unit = data.temperature && data.temperature.unit;
-    const details = [];
-    if (data.feelsLike && Number.isFinite(data.feelsLike.degrees)) {
-      details.push(tr('weather.feelsLike', { temp: formatTemp(data.feelsLike.degrees, data.feelsLike.unit || unit) }));
-    }
-    if (Number.isFinite(data.humidity)) {
-      details.push(tr('weather.humidity', { n: I18N.number(Math.round(data.humidity)) }));
-    }
-    if (data.wind && Number.isFinite(data.wind.speed)) {
-      const windKey = data.wind.unit === 'MILES_PER_HOUR' ? 'weather.windImperial' : 'weather.windMetric';
-      details.push(tr(windKey, { speed: I18N.number(Math.round(data.wind.speed)) }));
-    }
-    if (data.minTemperature && data.maxTemperature &&
-        Number.isFinite(data.minTemperature.degrees) && Number.isFinite(data.maxTemperature.degrees)) {
-      details.push(tr('weather.range', {
-        min: formatTemp(data.minTemperature.degrees, data.minTemperature.unit || unit),
-        max: formatTemp(data.maxTemperature.degrees, data.maxTemperature.unit || unit)
-      }));
-    }
-    if (state.weatherLoc && state.weatherLoc.mode === 'tz') {
-      details.push(tr('weather.tzSource'));
-    } else if (state.weatherLoc && state.weatherLoc.mode === 'coords') {
-      details.push(tr('weather.geoSource'));
-    }
-
-    el.weatherDetails.replaceChildren(document.createTextNode(details.join(' · ')));
-    if (data.attribution === 'Open-Meteo') {
-      if (details.length) el.weatherDetails.append(document.createTextNode(' · '));
-      const attribution = document.createElement('a');
-      attribution.href = 'https://open-meteo.com/';
-      attribution.target = '_blank';
-      attribution.rel = 'noopener noreferrer';
-      attribution.textContent = tr('weather.attribution');
-      el.weatherDetails.append(attribution);
-    }
-    el.weatherDetails.classList.toggle('d-none', details.length === 0 && !data.attribution);
-
-    const fallbackIcon = weatherFallbackIconName(data.condition && data.condition.type, data.isDaytime);
-    const iconUrl = data.condition && typeof data.condition.iconUrl === 'string' ? data.condition.iconUrl : '';
-    if (iconUrl && iconUrl.startsWith('https://')) {
-      const img = new Image();
-      img.alt = '';
-      img.referrerPolicy = 'no-referrer';
-      img.addEventListener('error', () => el.weatherIcon.replaceChildren(icon(fallbackIcon)));
-      img.src = iconUrl;
-      el.weatherIcon.replaceChildren(img);
-    } else {
-      el.weatherIcon.replaceChildren(icon(fallbackIcon));
-    }
-  }
-
-  let weatherRequestId = 0;
-
-  function weatherCacheKey(target, lang) {
-    if (!target) return '';
-    if (target.mode === 'coords') return `coords:${target.lat.toFixed(2)},${target.lng.toFixed(2)}:${lang}`;
-    return `city:${normalize(target.city)}:${lang}`;
-  }
-
-  async function loadWeather(opts) {
-    const requestId = ++weatherRequestId;
-    const options = opts || {};
-    const lang = loc() === 'fr' ? 'fr' : 'en';
-    const target = state.weatherLoc || { mode: 'tz', city: guessCityFromTimeZone() };
-    state.weatherLoc = target;
-    const cacheKey = weatherCacheKey(target, lang);
-
-    if (!options.force) {
-      const cached = store.get(KEYS.weatherCache, null);
-      if (cached && cached.key === cacheKey && cached.data && (Date.now() - Number(cached.ts || 0)) < WEATHER_CACHE_TTL_MS) {
-        state.weatherData = cached.data;
-        state.weatherStatus = 'ready';
-        state.weatherErrorKey = '';
-        paintWeather();
-        return;
-      }
-    }
-
-    state.weatherStatus = 'loading';
-    state.weatherErrorKey = '';
-    paintWeather();
-
-    try {
-      const url = new URL('/api/weather', location.origin);
-      url.searchParams.set('lang', lang);
-      url.searchParams.set('units', 'METRIC');
-      if (target.mode === 'coords') {
-        url.searchParams.set('lat', String(target.lat));
-        url.searchParams.set('lng', String(target.lng));
-      } else {
-        url.searchParams.set('city', target.city);
-      }
-
-      const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
-      if (requestId !== weatherRequestId) return;
-      const body = await res.json().catch(() => null);
-      if (requestId !== weatherRequestId) return;
-
-      if (res.status === 404) {
-        state.weatherStatus = 'error';
-        state.weatherErrorKey = 'weather.notFound';
-        paintWeather();
-        showToast(tr('weather.notFound'));
-        return;
-      }
-
-      if (!res.ok || !body) {
-        state.weatherStatus = 'error';
-        state.weatherErrorKey = 'weather.unavailable';
-        paintWeather();
-        return;
-      }
-
-      state.weatherData = body;
-      state.weatherStatus = 'ready';
-      state.weatherErrorKey = '';
-      if (body.countryCode && /^[A-Z]{2}$/.test(body.countryCode)) {
-        state.localCountryCode = body.countryCode;
-        if (state.view === 'home') renderHomeLocal();
-      }
-      store.set(KEYS.weatherCache, { key: cacheKey, ts: Date.now(), data: body });
-      paintWeather();
-    } catch (e) {
-      if (requestId !== weatherRequestId) return;
-      state.weatherStatus = 'error';
-      state.weatherErrorKey = 'weather.unavailable';
-      paintWeather();
-    }
-  }
-
-  function openCitySelector(focusInput) {
-    if (!el.weatherCityBox || !el.btnWeatherToggleCity) return;
-    el.weatherCityBox.classList.remove('d-none');
-    el.btnWeatherToggleCity.setAttribute('aria-expanded', 'true');
-    if (focusInput && el.weatherCityInput) el.weatherCityInput.focus();
-  }
-
-  function toggleCitySelector() {
-    if (!el.weatherCityBox || !el.btnWeatherToggleCity) return;
-    const opening = el.weatherCityBox.classList.contains('d-none');
-    el.weatherCityBox.classList.toggle('d-none', !opening);
-    el.btnWeatherToggleCity.setAttribute('aria-expanded', String(opening));
-    if (opening && el.weatherCityInput) el.weatherCityInput.focus();
-  }
-
-  function submitCityWeather() {
-    if (!el.weatherCityInput) return;
-    const city = el.weatherCityInput.value.trim();
-    if (!city) {
-      el.weatherCityInput.focus();
-      return;
-    }
-    state.weatherLoc = { mode: 'city', city };
-    if (!store.set(KEYS.weatherLoc, state.weatherLoc)) showStorageWarning();
-    if (el.weatherCityBox && el.btnWeatherToggleCity) {
-      el.weatherCityBox.classList.add('d-none');
-      el.btnWeatherToggleCity.setAttribute('aria-expanded', 'false');
-    }
-    loadWeather({ force: true });
-  }
-
-  function requestWeatherGeolocation() {
-    if (!('geolocation' in navigator) || !navigator.geolocation) {
-      state.weatherErrorKey = 'weather.geoUnsupported';
-      paintWeather();
-      showToast(tr('weather.geoUnsupported'));
-      openCitySelector(true);
-      return;
-    }
-    state.weatherStatus = 'loading';
-    state.weatherErrorKey = 'weather.locating';
-    paintWeather();
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.weatherLoc = {
-          mode: 'coords',
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude
-        };
-        if (!store.set(KEYS.weatherLoc, state.weatherLoc)) showStorageWarning();
-        loadWeather({ force: true });
-      },
-      () => {
-        state.weatherStatus = state.weatherData ? 'ready' : 'error';
-        state.weatherErrorKey = 'weather.geoDenied';
-        paintWeather();
-        showToast(tr('weather.geoDenied'));
-        openCitySelector(true);
-      },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 }
-    );
-  }
-
   function renderHome() {
-    paintWeather();
     const empty = state.stations.length === 0;
     el.homeEmpty.classList.toggle('d-none', !empty);
     if (empty) {
@@ -2929,7 +2664,6 @@
     paintPlayerStation();
     setStatus(state.status, state.statusKey, state.statusParams);
     applyView(state.view, false);
-    if (state.view === 'home' || state.weatherData) loadWeather({ force: false });
     updateLanguageControls();
     updateSleepUi();
     paintAdConsentStatus();
@@ -3314,18 +3048,6 @@
       else selectStation(st.id, true);
     });
   }
-  if (el.btnWeatherGeo) el.btnWeatherGeo.addEventListener('click', requestWeatherGeolocation);
-  if (el.btnWeatherToggleCity) el.btnWeatherToggleCity.addEventListener('click', toggleCitySelector);
-  if (el.btnWeatherRefresh) el.btnWeatherRefresh.addEventListener('click', () => loadWeather({ force: true }));
-  if (el.btnWeatherCityGo) el.btnWeatherCityGo.addEventListener('click', submitCityWeather);
-  if (el.weatherCityInput) {
-    el.weatherCityInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        submitCityWeather();
-      }
-    });
-  }
   el.retry.addEventListener('click', () => startPlayback());
   if (el.btnFailover) {
     el.btnFailover.addEventListener('click', () => triggerSimilarFailover(false));
@@ -3607,6 +3329,10 @@
   }
 
   function init() {
+    try {
+      localStorage.removeItem('radio.weatherLocation');
+      localStorage.removeItem('radio.weatherCache');
+    } catch (e) { /* storage unavailable */ }
     I18N.init();
     I18N.applyTo(document);
     I18N.onChange(refreshLanguage);
@@ -3637,19 +3363,11 @@
     state.muted = store.get(KEYS.muted, false) === true;
     applyVolume();
 
-    const savedWeatherLoc = store.get(KEYS.weatherLoc, null);
-    if (savedWeatherLoc && typeof savedWeatherLoc === 'object' &&
-        ((savedWeatherLoc.mode === 'coords' && Number.isFinite(savedWeatherLoc.lat) && Number.isFinite(savedWeatherLoc.lng)) ||
-         (savedWeatherLoc.mode === 'city' && typeof savedWeatherLoc.city === 'string' && savedWeatherLoc.city.trim()))) {
-      state.weatherLoc = savedWeatherLoc;
-    }
-
     const savedSort = store.get(KEYS.sort, 'popular');
     state.sort = savedSort === 'alpha' || savedSort === 'recent' ? savedSort : 'popular';
     if (el.sortSelect) el.sortSelect.value = state.sort;
 
     applyView(viewFromHash(), false);
-    loadWeather({ force: false });
     loadWorldBootstrap();
     setStatus('idle');
     updateLanguageControls();

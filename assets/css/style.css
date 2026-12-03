@@ -200,100 +200,6 @@ body::before {
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 
-/* Bandeau météo en haut de l'accueil */
-.home-weather {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem 1.25rem;
-  padding: .85rem 1.15rem;
-  margin-bottom: 1.1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-  box-shadow: var(--card-shadow);
-}
-.weather-main {
-  display: flex;
-  align-items: center;
-  gap: .85rem;
-  min-width: 0;
-  flex: 1 1 280px;
-}
-.weather-icon {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 auto;
-  border-radius: .75rem;
-  background: var(--accent-glow);
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-  color: var(--accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.45rem;
-}
-.weather-icon img {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-}
-.weather-top-line {
-  display: flex;
-  align-items: baseline;
-  gap: .55rem;
-  min-width: 0;
-}
-.weather-temp {
-  font-size: 1.55rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
-  flex: 0 0 auto;
-}
-.weather-place {
-  font-size: 1rem;
-  font-weight: 600;
-  margin: 0;
-}
-.weather-condition {
-  font-size: .88rem;
-  color: var(--text);
-  margin-top: .1rem;
-}
-.weather-details {
-  font-size: .8rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  margin-top: .12rem;
-}
-.weather-controls {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: .5rem;
-  flex: 0 1 auto;
-}
-@media (min-width: 768px) {
-  .weather-controls { align-items: flex-end; }
-}
-.weather-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .45rem;
-}
-.weather-city-box {
-  min-width: 240px;
-  max-width: 320px;
-}
-.weather-city-box .form-control,
-.weather-city-box .btn {
-  min-height: 44px;
-}
-
 /* Bandeau d'accueil moderne (2 colonnes avec texture studio & scrim contrasté) */
 .home-hero {
   position: relative;
@@ -1559,20 +1465,6 @@ body::before {
     min-height: 44px;
     margin-left: 0;
   }
-  .home-weather {
-    align-items: stretch;
-    padding: .85rem;
-    border-radius: .9rem;
-  }
-  .weather-main { flex-basis: 100%; }
-  .weather-controls { width: 100%; }
-  .weather-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
-    gap: .4rem;
-  }
-  .weather-actions .btn { justify-content: center; min-width: 0; }
-  .weather-city-box { min-width: 0; max-width: none; width: 100%; }
   .home-hero {
     padding: 1rem;
     gap: 1rem;

@@ -156,45 +156,6 @@
     <div id="home-view">
       <p id="home-empty" class="text-center text-muted-ui py-5 d-none"></p>
 
-      <section id="home-weather" class="home-weather" aria-labelledby="h-weather">
-        <div class="weather-main">
-          <div id="weather-icon" class="weather-icon" aria-hidden="true">
-            <i class="bi bi-sun"></i>
-          </div>
-          <div class="min-w-0 flex-grow-1">
-            <div class="weather-top-line">
-              <span id="weather-temp" class="weather-temp">--°</span>
-              <h2 id="h-weather" class="weather-place text-truncate" data-i18n="weather.title">Local Weather</h2>
-            </div>
-            <div id="weather-condition" class="weather-condition text-truncate" data-i18n="weather.loading">Loading weather…</div>
-            <div id="weather-details" class="weather-details text-truncate d-none"></div>
-          </div>
-        </div>
-        <div class="weather-controls">
-          <div class="weather-actions">
-            <button id="btn-weather-geo" type="button" class="btn btn-sm btn-outline-secondary btn-touch d-inline-flex align-items-center gap-1">
-              <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
-              <span data-i18n="weather.useLocation">My location</span>
-            </button>
-            <button id="btn-weather-toggle-city" type="button" class="btn btn-sm btn-outline-secondary btn-touch d-inline-flex align-items-center gap-1" aria-expanded="false">
-              <i class="bi bi-search" aria-hidden="true"></i>
-              <span data-i18n="weather.changeCity">Other city</span>
-            </button>
-            <button id="btn-weather-refresh" type="button" class="btn btn-sm btn-outline-secondary btn-icon"
-                    aria-label="Refresh weather" title="Refresh weather" data-i18n-aria-label="weather.refresh" data-i18n-title="weather.refresh">
-              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-            </button>
-          </div>
-          <div id="weather-city-box" class="weather-city-box d-none" role="search">
-            <div class="input-group input-group-sm">
-              <input id="weather-city-input" type="search" class="form-control" maxlength="120" autocomplete="off"
-                     placeholder="City (e.g. Paris, Lyon, Tokyo)…" data-i18n-placeholder="weather.cityPlaceholder"
-                     aria-label="Search city for weather" data-i18n-aria-label="weather.cityAria">
-              <button id="btn-weather-city-go" type="button" class="btn btn-accent" data-i18n="weather.searchBtn">OK</button>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <section id="home-hero" class="home-hero d-none" aria-labelledby="h-hero">
         <div class="home-hero-media" aria-hidden="true">
