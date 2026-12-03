@@ -58,7 +58,7 @@ function isBlockedIpv4(a, b, c, d) {
   ];
   return ranges.some(([network, prefix]) => {
     const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
-    return (ip & mask) === network;
+    return ((ip & mask) >>> 0) === network;
   });
 }
 
