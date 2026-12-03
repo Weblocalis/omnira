@@ -716,10 +716,15 @@ body::before {
   font-size: .74rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
+.sheet-track-artist { width: 100%; color: var(--muted); font-size: .8rem; text-align: center; overflow-wrap: anywhere; }
+.sheet-program { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: .3rem; width: 100%; color: var(--muted); font-size: .78rem; text-align: center; }
+.sheet-program strong { color: var(--text); font-weight: 600; }
 
 @media (min-width: 768px) and (max-width: 991.98px) {
   .player-grid {

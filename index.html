@@ -604,11 +604,18 @@
         <div class="sheet-hero">
           <div id="sheet-logo" class="logo sheet-artwork" aria-hidden="true"><i class="bi bi-broadcast"></i></div>
           <h3 id="sheet-name" class="h4 mb-1 text-center text-wrap-balance"></h3>
-          <p id="sheet-meta" class="small text-muted-ui mb-2 text-center"></p>
+          <p id="sheet-meta" class="small text-muted-ui mb-1 text-center"></p>
+          <p id="sheet-description" class="small text-muted-ui mb-2 text-center d-none"></p>
           <div id="sheet-track-box" class="sheet-track-box mb-2 d-none">
             <div class="sheet-track-main">
               <i class="bi bi-music-note-beamed text-accent flex-shrink-0" aria-hidden="true"></i>
               <span id="sheet-track" class="sheet-track-title"></span>
+            </div>
+            <span id="sheet-track-artist" class="sheet-track-artist d-none"></span>
+            <div id="sheet-program-box" class="sheet-program d-none">
+              <i class="bi bi-mic-fill" aria-hidden="true"></i>
+              <span data-i18n="nowPlaying.program">Programme</span>
+              <strong id="sheet-program"></strong>
             </div>
             <a id="sheet-track-search" href="#" target="_blank" rel="noopener noreferrer"
                class="btn btn-sm btn-outline-secondary sheet-track-btn d-inline-flex align-items-center gap-1">
