@@ -275,7 +275,7 @@
     reset: $('btn-reset'), filtersSection: $('filters-section'), storageWarning: $('storage-warning'),
     orphans: $('orphans-notice'), orphansText: $('orphans-text'), forgetOrphans: $('btn-forget-orphans'),
     emptyIcon: $('empty-icon'), emptyText: $('empty-text'), emptyAction: $('empty-action'),
-    navRadios: $('nav-radios'), navFavorites: $('nav-favorites'), navCurrent: $('nav-current'), favBadge: $('fav-badge'),
+    navRadios: $('nav-radios'), navFavorites: $('nav-favorites'), favBadge: $('fav-badge'),
     navHome: $('nav-home'), headerFav: $('header-fav'),
     topNavHome: $('top-nav-home'), topNavRadios: $('top-nav-radios'), topNavFavorites: $('top-nav-favorites'), topFavCount: $('top-fav-count'),
     homeView: $('home-view'), catalogView: $('catalog-view'), viewTitle: $('view-title'), chips: $('active-chips'),
@@ -2101,7 +2101,6 @@
     el.eq.classList.toggle('is-playing', streaming);
     el.player.dataset.status = kind;
     el.player.classList.toggle('is-streaming', streaming);
-    el.navCurrent.classList.toggle('is-streaming', streaming);
 
     if (el.sheet) {
       el.sheet.classList.toggle('is-streaming', streaming);
@@ -2123,7 +2122,6 @@
 
     const hasStation = !!state.current;
     const canZap = state.stations.length > 1;
-    el.navCurrent.disabled = !hasStation;
     el.playerOpen.disabled = !hasStation;
     el.expandPlayer.disabled = !hasStation;
     el.prev.disabled = !canZap;
@@ -3141,7 +3139,6 @@
     renderList();
   });
 
-  el.navCurrent.addEventListener('click', openNowPlayingSheet);
   el.playerOpen.addEventListener('click', openNowPlayingSheet);
 
   window.addEventListener('hashchange', () => {

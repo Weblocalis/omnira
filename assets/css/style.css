@@ -769,7 +769,7 @@ body::before {
 .form-range::-moz-range-thumb { background: var(--accent); }
 .form-range { accent-color: var(--accent); }
 
-/* Navigation inférieure (Radios / Favoris / En lecture) */
+/* Navigation inférieure (Accueil / Stations / Favoris) */
 .bottom-nav { display: flex; margin-top: .45rem; padding-top: .25rem; border-top: 1px solid var(--border); }
 @media (min-width: 992px) {
   .bottom-nav { max-width: 640px; margin-left: auto; margin-right: auto; }
@@ -780,16 +780,6 @@ body::before {
 .nav-item-btn i { font-size: 1.25rem; line-height: 1; }
 .nav-item-btn:hover { color: var(--text); }
 .nav-item-btn[aria-current="page"] { color: var(--accent); }
-.nav-item-btn:disabled { opacity: .45; }
-.nav-item-btn.is-streaming { color: var(--accent); }
-.nav-item-btn.is-streaming .nav-current-icon { display: none; }
-.eq-nav { height: 18px; gap: 2px; padding: 2px 0; }
-.nav-item-btn.is-streaming .eq-nav { display: inline-flex; }
-.eq-nav span { width: 2.5px; }
-.eq-nav span:nth-child(1) { animation: eq-wave-1 640ms ease-in-out infinite; }
-.eq-nav span:nth-child(2) { animation: eq-wave-3 540ms ease-in-out infinite; }
-.eq-nav span:nth-child(3) { animation: eq-wave-2 790ms ease-in-out infinite; }
-.eq-nav span:nth-child(4) { animation: eq-wave-5 700ms ease-in-out infinite; }
 .nav-badge { position: absolute; top: 2px; left: calc(50% + .45rem); min-width: 1.15rem; padding: 0 .3rem; border-radius: 1rem;
   background: var(--warn); color: var(--warn-ink); font-size: .7rem; font-weight: 600; line-height: 1.15rem; text-align: center;
   font-variant-numeric: tabular-nums; }
@@ -1097,7 +1087,6 @@ body::before {
   .eq-stage span,
   .player.is-streaming #player-logo,
   .now-playing-sheet.is-streaming .sheet-artwork,
-  .eq-nav span,
   .station-col-enter {
     animation: none !important;
   }
