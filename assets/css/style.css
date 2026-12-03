@@ -1626,3 +1626,48 @@ body::before {
   .explorer-tab { transition: none; }
 }
 
+/* Correctif mobile : empêcher le volet « En lecture » de déborder horizontalement */
+@media (max-width: 575.98px) {
+  .offcanvas.offcanvas-bottom.now-playing-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    left: 0 !important;
+    right: 0 !important;
+    box-sizing: border-box;
+  }
+  .now-playing-sheet .offcanvas-body,
+  .now-playing-sheet .sheet-layout,
+  .now-playing-sheet .sheet-layout > *,
+  .now-playing-sheet .sheet-hero,
+  .now-playing-sheet .sheet-panels {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .now-playing-sheet .sheet-controls {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: .4rem;
+  }
+  .now-playing-sheet .sheet-controls .btn-icon {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+  }
+  .now-playing-sheet .sheet-controls .btn-play-lg {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 56px;
+  }
+  .now-playing-sheet .sleep-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .now-playing-sheet .sheet-actions > *,
+  .now-playing-sheet .sheet-track-box {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+
