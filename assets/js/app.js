@@ -1460,6 +1460,7 @@
     const count = (n) => trn('count.stations', n);
     const themeCounts = new Map(THEMES.map((t) => [t.id, 0]));
     const familyCounts = new Map(FAMILIES.map((f) => [f.id, 0]));
+    const loose = new Map();
     st.forEach((station) => {
       THEMES.forEach((theme) => {
         if (station.themeIds.includes(theme.id)) themeCounts.set(theme.id, themeCounts.get(theme.id) + 1);
@@ -1467,6 +1468,9 @@
       FAMILIES.forEach((family) => {
         if (station.families.includes(family.id)) familyCounts.set(family.id, familyCounts.get(family.id) + 1);
       });
+      if (station.looseGenre) {
+        loose.set(station.looseGenre, (loose.get(station.looseGenre) || 0) + 1);
+      }
     });
 
     fillSection(el.themes, THEMES.filter((t) => themeCounts.get(t.id) > 0)
@@ -1474,8 +1478,7 @@
 
     const genreCards = FAMILIES.filter((f) => familyCounts.get(f.id) > 0)
       .map((f) => makeCategoryCard({ icon: f.icon, title: tr('family.' + f.id), lines: [count(familyCounts.get(f.id))], patch: { family: f.id } }));
-    const loose = new Map();
-    st.filter((s) => s.looseGenre).forEach((s) => loose.set(s.looseGenre, (loose.get(s.looseGenre) || 0) + 1));
+
     [...loose.entries()].sort((a, b) => shown(a[0]).localeCompare(shown(b[0]), loc())).forEach(([g, n]) =>
       genreCards.push(makeCategoryCard({ icon: 'bi-vinyl', title: shown(g), lines: [count(n)], patch: { genre: g } })));
     fillCollapsibleCategory(el.genres, el.btnToggleGenres, genreCards, CATEGORY_CAPS.genres, 'genres');
