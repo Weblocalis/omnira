@@ -28,7 +28,7 @@ and keep this policy in sync with the app (see README, "Legal pages"). Have it v
 
   <main class="container legal-content">
     <h1>Privacy Policy</h1>
-    <p class="legal-meta">Omnira - Your World of Radio. &middot; Last updated: <time datetime="2026-11-23">November 23, 2026</time></p>
+    <p class="legal-meta">Omnira - Your World of Radio. &middot; Last updated: <time datetime="2026-12-03">December 3, 2026</time></p>
 
     <nav class="legal-toc" aria-label="Contents">
       <strong>Contents</strong>
@@ -61,9 +61,8 @@ and keep this policy in sync with the app (see README, "Legal pages"). Have it v
           <li>No account, no sign-up, no payment and no contact form.</li>
           <li>Omnira has no user-tracking database of its own: the app&rsquo;s code does not upload your favorites, listening history or custom stations to us.</li>
           <li>When Google AdSense is enabled, advertising is governed by your consent choice (personalized or non-personalized ads), which you can change at any time in Settings.</li>
-          <li>Local weather on the home screen uses a timezone-based city fallback by default. If you explicitly request it, browser geolocation can provide coordinates; you can also enter a city manually. The selected city or coordinates are sent to the weather endpoint and forwarded to Open-Meteo to retrieve the forecast.</li>
-          <li>Your favorites, history, custom streams, weather city, ad consent preference and settings are saved on your device only, and you can delete them at any time.</li>
-          <li>As with any web page or app, using Omnira makes your device connect to third-party servers (the radio streams you play, Open-Meteo when you use local weather, Google AdSense when enabled, and our hosting provider). See section 4.</li>
+          <li>Your favorites, history, custom streams, catalog preferences, ad consent choice and settings are saved on your device only, and you can delete them at any time.</li>
+          <li>As with any web page or app, using Omnira makes your device connect to third-party servers (radio streams, the Radio Browser station directory through Omnira's API, metadata requests to station providers, Google AdSense when enabled, and our hosting provider). See section 4.</li>
         </ul>
       </div>
     </section>
@@ -80,7 +79,7 @@ and keep this policy in sync with the app (see README, "Legal pages"). Have it v
             <tr><th scope="row">Volume and mute</th><td>The volume level and whether sound is muted.</td><td>To restore your audio settings.</td></tr>
             <tr><th scope="row">Theme</th><td>Light, dark or automatic.</td><td>To restore the appearance you chose.</td></tr>
             <tr><th scope="row">Interface language</th><td>Automatic, or the language code you chose.</td><td>To restore your language.</td></tr>
-            <tr><th scope="row">Weather location &amp; cache</th><td>The city or coordinates you chose for home-screen weather and a 20-minute cached forecast.</td><td>To display local weather without repeated API calls.</td></tr>
+            <tr><th scope="row">Station directory and playback preferences</th><td>Saved public station entries, cached directory data, catalog sort order, data-saver preference and automatic failover preference.</td><td>To restore your catalog and playback preferences and reduce repeated directory requests.</td></tr>
             <tr><th scope="row">Advertising consent</th><td>Your choice between personalized and non-personalized Google ads (when ads are enabled).</td><td>To apply Google Consent Mode v2 preferences and let you revise them in Settings.</td></tr>
             <tr><th scope="row">Custom streams</th><td>The names, stream URLs, countries and genres of any public radio streams you added manually.</td><td>To keep your custom stations in your local catalog.</td></tr>
             <tr><th scope="row">Storage test</th><td>A short-lived test entry, removed immediately.</td><td>To detect whether your browser allows local storage.</td></tr>
@@ -93,15 +92,15 @@ and keep this policy in sync with the app (see README, "Legal pages"). Have it v
     </section>
     <section aria-labelledby="h-third-parties">
       <h2 id="h-third-parties">4. Information exchanged with third parties</h2>
-      <p>Omnira does not operate a user account database or store favorites, listening history or settings on a central server. The weather feature is an exception to the direct-connection model: your device sends the selected city or coordinates to a Cloudflare Pages Function operated for Omnira, which forwards the location to Open-Meteo's geocoding and weather APIs. The function does not intentionally persist a user profile or location history. Cloudflare and Open-Meteo may process technical request data under their own privacy policies. Radio streams and other third-party services are contacted directly by your device. These providers may receive your IP address, browser or device type, the time and the address requested.</p>
+      <p>Omnira does not operate a user account database or store favorites, listening history or settings on a central server. When you browse or search the station catalog, your device calls an Omnira API endpoint hosted by Cloudflare, which retrieves directory data from Radio Browser. When Omnira requests live station metadata, your device calls a separate endpoint that fetches ICY metadata from the selected stream provider. These requests may include search or filter terms, the selected stream URL and technical request data. Cloudflare and the upstream providers may process this information under their own privacy policies. Audio streams are loaded directly by your device from the station providers.</p>
       <div class="table-scroll">
         <table class="legal-table">
           <thead><tr><th scope="col">Who</th><th scope="col">When</th><th scope="col">What they may receive</th></tr></thead>
           <tbody>
             <tr><th scope="row">Radio stations and their streaming providers (the catalog currently refers to about thirty different streaming hosts)</th><td>When you play a station, and when a stream reconnects.</td><td>Your IP address, browser or device type, the stream requested and the web address of Omnira (referrer). They can tell that your device is listening to their station. Omnira does not relay or record the audio. Some stations may stream over unencrypted HTTP.</td></tr>
             <tr><th scope="row">Google AdSense (Google LLC &mdash; advertising, when enabled)</th><td>Only when AdSense is activated in configuration and after you select a consent preference in the banner.</td><td>Technical request data, advertising identifiers and cookies (for personalized ads when you consent, or limited non-personalized delivery and fraud/frequency capping if you choose non-personalized ads). <a href="https://policies.google.com/technologies/ads" target="_blank" rel="noopener noreferrer">How Google uses information from sites that use our services</a>.</td></tr>
-            <tr><th scope="row">Open-Meteo (weather and geocoding service)</th><td>When loading or refreshing the local weather widget on the home screen.</td><td>The city name or coordinates requested by the app, forwarded by its Cloudflare Pages Function to geocode the location and retrieve weather conditions. See <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener noreferrer">Open-Meteo terms and privacy information</a> and its <a href="https://open-meteo.com/en/license" target="_blank" rel="noopener noreferrer">data licence</a>.</td></tr>
-            <tr><th scope="row">Cloudflare, Inc. / hosting and serverless functions</th><td>Each time the app or its pages are loaded, and when the weather endpoint is called.</td><td>Technical request data (such as IP address, page or endpoint requested, time, browser or device type). The weather Function also receives the city name or coordinates needed to fulfill the request. Cloudflare processes this data under its own practices. <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare Privacy Policy</a>.</td></tr>
+            <tr><th scope="row">Radio Browser (public station directory)</th><td>When you browse, search or filter the station catalog.</td><td>Search terms and catalog filters are sent by Omnira's Cloudflare-hosted API to retrieve public station listings. Radio Browser receives the API request from Cloudflare, not your browser directly. See the <a href="https://www.radio-browser.info/" target="_blank" rel="noopener noreferrer">Radio Browser project</a>.</td></tr>
+            <tr><th scope="row">Cloudflare, Inc. / hosting and serverless functions</th><td>Each time the app or its pages are loaded, and when the catalog or now-playing API endpoints are called.</td><td>Technical request data (such as IP address, endpoint requested, time and browser or device type). The API endpoints also receive catalog filters or the selected stream URL needed to fulfill the request. Cloudflare processes this data under its own practices. <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare Privacy Policy</a>.</td></tr>
             <tr><th scope="row">Websites of the stations</th><td>Only if you open a station&rsquo;s &ldquo;Official website&rdquo; link (it opens in a new tab, without sending a referrer).</td><td>Whatever that website collects. Read its own policy.</td></tr>
           </tbody>
         </table>
@@ -114,14 +113,14 @@ and keep this policy in sync with the app (see README, "Legal pages"). Have it v
       <ul>
         <li>It does not ask you to create an account or collect your name, email address or payment details.</li>
         <li>It does not ask for access to your microphone, camera, contacts, photos or push notifications.</li>
-        <li>It only requests browser geolocation when you explicitly press the geolocation button for local weather, and never tracks your movements in the background.</li>
+        <li>It does not request or use browser geolocation.</li>
         <li>It never serves personalized advertising cookies before you grant consent.</li>
         <li>It does not sell your personal information.</li>
       </ul>
     </section>
     <section aria-labelledby="h-purposes">
       <h2 id="h-purposes">6. Purposes, legal bases and retention</h2>
-      <p>Omnira does not receive or centrally store your favorites, listening history or settings; these remain on your device until you delete them. The weather Function processes the city or coordinates needed for each request and does not intentionally retain a user profile or location history. Hosting and third-party providers may retain technical logs under their own policies.</p>
+      <p>Omnira does not receive or centrally store your favorites, listening history or settings; these remain on your device until you delete them. Its catalog and now-playing API endpoints process the parameters needed to fulfill each request and do not intentionally retain a user profile or listening history. Hosting and third-party providers may retain technical logs under their own policies.</p>
       <p>Where data protection law such as the EU General Data Protection Regulation (GDPR) applies to the limited technical data handled when the app is delivered by our hosting provider, the purpose is to deliver and secure the service (legitimate interests, Article 6(1)(f) GDPR). Retention of that data is governed by the provider&rsquo;s own practices. The third parties in section 4 process data under their own responsibility and policies.</p>
     </section>
     <section aria-labelledby="h-security">
