@@ -4,7 +4,7 @@
  * and handled by the browser as usual. Listening offline is not possible.
  * Bump CACHE_VERSION whenever a file of APP_FILES is added, renamed or changed.
  */
-const CACHE_VERSION = 'v60';
+const CACHE_VERSION = 'v61';
 const CACHE_PREFIX = 'radio-app-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 const APP_FILES = [
@@ -32,8 +32,6 @@ const APP_FILES = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/apple-touch-icon.png',
-  './assets/images/hero-acoustic.jpg',
-  './assets/images/spotlight-wave.jpg'
 ];
 // Old cache names used by previous versions of the app
 const LEGACY_PREFIXES = ['ma-radio-'];
