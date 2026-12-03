@@ -2106,9 +2106,20 @@
         headers: { Accept: 'application/json' },
         signal: nowPlayingAbort.signal
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (state.current && state.current.id === targetStationId && state.status === 'playing') {
+          clearStaleNowPlayingMetadata(targetStationId);
+        }
+        return;
+      }
       const body = await res.json().catch(() => null);
-      if (body && state.current && state.current.id === targetStationId && state.status === 'playing') {
+      if (!body) {
+        if (state.current && state.current.id === targetStationId && state.status === 'playing') {
+          clearStaleNowPlayingMetadata(targetStationId);
+        }
+        return;
+      }
+      if (state.current && state.current.id === targetStationId && state.status === 'playing') {
         if (body.title) applyNowPlayingTrack(body.title);
         else clearStaleNowPlayingMetadata(targetStationId);
         const stationInfo = {
@@ -2120,7 +2131,11 @@
           paintStationDetails();
         }
       }
-    } catch (e) { /* track metadata optional */ }
+    } catch (e) {
+      if (state.current && state.current.id === targetStationId && state.status === 'playing') {
+        clearStaleNowPlayingMetadata(targetStationId);
+      }
+    }
   }
 
   function scheduleNowPlayingPoll(delayMs = 1400) {
