@@ -126,14 +126,14 @@ n'existent qu'en anglais.
 
 | Commande | Rôle |
 |---|---|
-| `npm test` | Tests unitaires Node.js (annuaire mondial Radio Browser et métadonnées ICY) |
+| `npm run check` | Vérification syntaxique des fichiers JavaScript applicatifs et des fonctions Cloudflare |\n| `npm test` | Tests unitaires Node.js (annuaire mondial Radio Browser et métadonnées ICY) |
 | `node tests/smoke.mjs` | Test dans Chromium : accueil, catalogue, filtres, recherche, favoris, thème, langue, pages légales, 404, absence d'erreur CSP |
 | `node tools/check-streams.mjs [ids…]` | Lit chaque flux dans Chromium et signale ceux qui ne passent pas (`NOHLS=1` force hls.js) |
 | `node tools/rebrand.mjs …` | Renomme l'app / fixe le domaine partout |
 | `node tools/make-og-image.mjs` | Génère `assets/images/og-image.jpg` (1200×630) |
 | `python3 tools/build-icons.py` | Régénère le sous-ensemble d'icônes après l'ajout d'une icône `bi-…` |
 
-Les tests unitaires utilisent le runner intégré à Node.js : aucune dépendance supplémentaire. Les scripts navigateur nécessitent Playwright : `npm i -g playwright && npx playwright install chromium`.
+Les vérifications `npm run check` et les tests `npm test` utilisent Node.js sans dépendance supplémentaire. Le déploiement Cloudflare Pages ne lance pas de commande de build : le site est servi directement depuis la racine. Les scripts navigateur nécessitent Playwright : `npm i -g playwright && npx playwright install chromium`.
 
 ## Interruptions audio (appels, WhatsApp, GPS)
 
