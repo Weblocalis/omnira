@@ -421,8 +421,15 @@
 
   function countryCodeFor(name) {
     if (!name || name === UNSPECIFIED || name === 'International') return '';
-    if (/^[A-Za-z]{2}$/.test(String(name).trim())) return String(name).trim().toUpperCase();
-    return ensureRegionMap().get(normalize(name)) || '';
+    const value = String(name).trim();
+    if (/^[A-Za-z]{2}$/.test(value)) return value.toUpperCase();
+    const key = normalize(value);
+    const knownCode = ensureRegionMap().get(key);
+    if (knownCode) return knownCode;
+    const worldEntry = state.worldCountries.find((country) => normalize(country.name) === key);
+    return worldEntry && /^[A-Za-z]{2}$/.test(String(worldEntry.code || ''))
+      ? String(worldEntry.code).toUpperCase()
+      : '';
   }
 
   function localizedRegionName(code, fallback) {
@@ -682,7 +689,12 @@
     const byKey = new Map();
     const addCountry = (rawName, explicitCode) => {
       if (!rawName && !explicitCode) return;
-      const code = explicitCode || countryCodeFor(rawName);
+      // Prefer the country name when it maps to a known ISO code. This merges
+      // name-only stations with directory entries that already provide a code.
+      const namedCode = countryCodeFor(rawName);
+      const code = namedCode || (/^[A-Za-z]{2}$/.test(String(explicitCode || '').trim())
+        ? String(explicitCode).trim().toUpperCase()
+        : '');
       const value = code || rawName;
       if (!value || byKey.has(value)) return;
       const flag = code ? countryFlag(code) : '';
@@ -1486,7 +1498,7 @@
       if (station.looseGenre) {
         loose.set(station.looseGenre, (loose.get(station.looseGenre) || 0) + 1);
       }
-      const countryKey = station.countryCode || station.country;
+      const countryKey = countryCodeFor(station.country) || station.countryCode || station.country;
       bumpCountry(countryKey, station.country, 1, true);
       station.langs.forEach((key) => byLang.set(key, (byLang.get(key) || 0) + 1));
     });
