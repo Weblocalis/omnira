@@ -811,27 +811,41 @@
     return base.filter((s) => s.custom);
   }
 
-  function dedupedWorldResults(customItems) {
-    const customList = customItems || customFilteredStations();
-    const customStreams = new Set(customList.map((s) => s.streamUrl.replace(/\/$/, '')));
-    return state.worldResults.filter((s) => !customStreams.has(s.streamUrl.replace(/\/$/, '')));
+  function dedupedWorldResults(existingItems) {
+    const existing = existingItems || [];
+    const seenIds = new Set(existing.map((s) => s.id));
+    const seenStreams = new Set(existing.map((s) => s.streamUrl.replace(/\/$/, '')));
+    return state.worldResults.filter((s) => {
+      const stream = s.streamUrl.replace(/\/$/, '');
+      if (seenIds.has(s.id) || seenStreams.has(stream)) return false;
+      seenIds.add(s.id);
+      seenStreams.add(stream);
+      return true;
+    });
   }
 
   function catalogItems() {
     const matched = filteredStations();
     const customItems = customFilteredStations(matched);
-    const worldItems = dedupedWorldResults(customItems);
-    if (worldItems.length === 0) {
-      const seenIds = new Set(customItems.map((s) => s.id));
-      const cachedOffline = state.worldLastCache
-        .map((r) => state.byId.get(r.id) || normalizeStation(r))
-        .filter((s) => s && !seenIds.has(s.id) && matchesFilters(s));
-      cachedOffline.forEach((s) => seenIds.add(s.id));
-      // Keep built-in stations visible while the country directory loads or if it returns no results.
-      const builtinFallback = matched.filter((s) => !s.custom && !seenIds.has(s.id));
-      return customItems.concat(cachedOffline.sort(compareStations), builtinFallback);
-    }
-    return customItems.concat(worldItems);
+    const builtinItems = matched.filter((s) => !s.custom);
+    const existingItems = customItems.concat(builtinItems);
+    const worldItems = dedupedWorldResults(existingItems);
+    const seenIds = new Set(existingItems.map((s) => s.id));
+    const cachedOffline = state.worldLastCache
+      .map((r) => state.byId.get(r.id) || normalizeStation(r))
+      .filter((s) => s && !seenIds.has(s.id) && matchesFilters(s));
+    const cachedItems = [];
+    const seenStreams = new Set(existingItems.concat(worldItems).map((s) => s.streamUrl.replace(/\/$/, '')));
+    cachedOffline.forEach((s) => {
+      const stream = s.streamUrl.replace(/\/$/, '');
+      if (seenIds.has(s.id) || seenStreams.has(stream)) return;
+      seenIds.add(s.id);
+      seenStreams.add(stream);
+      cachedItems.push(s);
+    });
+
+    // Always keep matching built-in stations alongside directory results.
+    return customItems.concat(builtinItems, worldItems, cachedItems.sort(compareStations));
   }
 
   function favoriteStations(q) {
