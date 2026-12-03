@@ -131,7 +131,7 @@ body::before {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
-  min-height: 40px;
+  min-height: 44px;
   padding: .2rem .1rem;
   color: var(--muted);
   font-size: .92rem;
