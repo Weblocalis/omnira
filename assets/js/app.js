@@ -14,12 +14,18 @@
     history: 'radio.history',
     theme: 'radio.theme',
     custom: 'radio.customStations',
+    worldSaved: 'radio.worldSaved',
+    worldCountriesCache: 'radio.worldCountriesCache',
+    worldStatsCache: 'radio.worldStatsCache',
     weatherLoc: 'radio.weatherLocation',
     weatherCache: 'radio.weatherCache',
     adConsent: 'radio.adConsent',
     sort: 'radio.sort'
   };
   const WEATHER_CACHE_TTL_MS = 20 * 60 * 1000;
+  const WORLD_COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
+  const WORLD_STATS_TTL_MS = 60 * 60 * 1000;
+  const WORLD_PAGE_SIZE = 36;
   const CONNECT_TIMEOUT_MS = 14000;
   const RECONNECT_DELAYS_MS = [1200, 2500, 5000, 9000];
   const STALL_THRESHOLD_MS = 12000;
@@ -27,7 +33,7 @@
   const UNSPECIFIED = '__unspecified__';
   const HISTORY_MAX = 12;
   const LIVE_REFRESH_MS = 15000;
-  const THEME_COLOR = { dark: '#0f1216', light: '#f4f6f9' };
+  const THEME_COLOR = { dark: '#090c10', light: '#f4f6f9' };
 
   /* ---------- Activities (themes) and genre families ---------- */
   const THEMES = [
@@ -70,6 +76,16 @@
   ];
   THEMES.forEach((t) => { t.re = new RegExp(t.match); });
   FAMILIES.forEach((f) => { f.re = new RegExp(f.match); });
+  const THEME_TAGS = {
+    focus: 'ambient', work: 'classical', sport: 'workout', relax: 'chillout',
+    sleep: 'sleep', drive: 'hits', discover: 'eclectic', news: 'news'
+  };
+  const FAMILY_TAGS = {
+    pop: 'pop', rock: 'rock', electro: 'electronic', hiphop: 'hiphop',
+    soul: 'soul', lofi: 'lofi', ambient: 'ambient', classique: 'classical',
+    jazz: 'jazz', monde: 'world', eclectic: 'eclectic', instru: 'instrumental',
+    news: 'news', culture: 'culture', spiritual: 'spiritual'
+  };
   const INSTRUMENTAL_KEY = 'instrumental';
   const POPULAR_IDS = new Map([
     'bbc-world-service', 'france-inter', 'fip-france', 'kexp-seattle', 'radio-paradise',
@@ -147,16 +163,24 @@
       return null;
     }
     const text = (v, d) => (String(v || '').trim() || d);
+    const countryCode = /^[A-Za-z]{2}$/.test(String(raw.countryCode || '').trim())
+      ? String(raw.countryCode).trim().toUpperCase()
+      : '';
     return {
       id, name, streamUrl,
       country: text(raw.country, UNSPECIFIED),
+      countryCode,
       language: text(raw.language, UNSPECIFIED),
       genre: text(raw.genre, UNSPECIFIED),
       logoUrl: resolveUrl(raw.logoUrl),
       website: isHttpUrl(raw.website) ? String(raw.website).trim() : '',
       themes: Array.isArray(raw.themes) ? raw.themes.map(String) : null,
       custom: raw.custom === true,
-      hls: isHls(streamUrl),
+      world: raw.world === true || id.startsWith('rb:'),
+      bitrate: Number.isFinite(Number(raw.bitrate)) ? Math.max(0, Math.round(Number(raw.bitrate))) : 0,
+      codec: String(raw.codec || '').trim(),
+      votes: Number.isFinite(Number(raw.votes)) ? Math.max(0, Math.round(Number(raw.votes))) : 0,
+      hls: raw.hls === true || isHls(streamUrl),
       insecure: location.protocol === 'https:' && /^http:/i.test(streamUrl)
     };
   }
@@ -166,6 +190,14 @@
     stations: [],
     byId: new Map(),
     customStations: [],
+    worldSaved: [],
+    worldCountries: [],
+    worldStats: null,
+    worldResults: [],
+    worldLoading: false,
+    worldError: false,
+    worldHasMore: false,
+    worldQueryKey: '',
     favorites: new Set(),
     filters: { query: '', country: ALL, language: ALL, genre: ALL, theme: '', family: '' },
     sort: 'alpha',
@@ -210,12 +242,17 @@
   let liveTickTimer = null;
   let sleepTickTimer = null;
   let toastTimer = null;
+  let worldDebounceTimer = null;
+  let worldRequestId = 0;
   let hls = null;
   let hlsLoader = null;
   const HLS_SCRIPT = 'assets/vendor/hls.js-1.7.3/hls.light.min.js';
 
   const el = {
     list: $('station-list'), empty: $('empty-state'), count: $('result-count'),
+    worldSection: $('world-directory-section'), worldStatus: $('world-status'),
+    worldLoading: $('world-loading'), worldList: $('world-station-list'),
+    worldEmpty: $('world-empty'), worldMoreWrap: $('world-more-wrap'), btnWorldMore: $('btn-world-more'),
     search: $('search'), clearSearch: $('btn-clear-search'),
     country: $('filter-country'), language: $('filter-language'), genre: $('filter-genre'),
     reset: $('btn-reset'), filtersSection: $('filters-section'), storageWarning: $('storage-warning'),
@@ -311,9 +348,10 @@
     st.searchText = normalize([st.name, st.country, st.language, st.genre].join(' '));
   }
 
-  /* Drapeau : généré depuis le nom du pays (Intl.DisplayNames) */
+  /* Drapeau et nom localisé : générés depuis le nom ou code ISO du pays (Intl.DisplayNames) */
   let flagSupport = null;
   let regionByName = null;
+  const displayRegionByLocale = new Map();
 
   function flagsSupported() {
     if (flagSupport !== null) return flagSupport;
@@ -337,24 +375,71 @@
     return flagSupport;
   }
 
-  function countryFlag(name) {
-    if (!flagsSupported() || !name) return '';
-    if (!regionByName) {
-      regionByName = new Map();
-      try {
-        for (const locale of ['en', 'fr']) {
-          const dn = new Intl.DisplayNames([locale], { type: 'region' });
-          for (let a = 65; a <= 90; a++) {
-            for (let b = 65; b <= 90; b++) {
-              const code = String.fromCharCode(a, b);
-              const n = dn.of(code);
-              if (n && n !== code) regionByName.set(normalize(n), code);
-            }
+  function ensureRegionMap() {
+    if (regionByName) return regionByName;
+    regionByName = new Map();
+    try {
+      for (const locale of ['en', 'fr']) {
+        const dn = new Intl.DisplayNames([locale], { type: 'region' });
+        for (let a = 65; a <= 90; a++) {
+          for (let b = 65; b <= 90; b++) {
+            const code = String.fromCharCode(a, b);
+            const n = dn.of(code);
+            if (n && n !== code) regionByName.set(normalize(n), code);
           }
         }
-      } catch (e) { /* Intl.DisplayNames indisponible */ }
+      }
+    } catch (e) { /* Intl.DisplayNames indisponible */ }
+    [
+      ['the united states of america', 'US'], ['united states', 'US'], ['usa', 'US'],
+      ['the russian federation', 'RU'], ['russia', 'RU'],
+      ['the united kingdom', 'GB'], ['uk', 'GB'],
+      ['czechia', 'CZ'], ['czech republic', 'CZ'],
+      ['turkiye', 'TR'], ['turkey', 'TR'],
+      ['republic of korea', 'KR'], ['south korea', 'KR'],
+      ['iran', 'IR'], ['islamic republic of iran', 'IR'],
+      ['vietnam', 'VN'], ['viet nam', 'VN'],
+      ['taiwan', 'TW'], ['syria', 'SY'], ['venezuela', 'VE'], ['bolivia', 'BO']
+    ].forEach(([k, v]) => { if (!regionByName.has(k)) regionByName.set(k, v); });
+    return regionByName;
+  }
+
+  function countryCodeFor(name) {
+    if (!name || name === UNSPECIFIED || name === 'International') return '';
+    if (/^[A-Za-z]{2}$/.test(String(name).trim())) return String(name).trim().toUpperCase();
+    return ensureRegionMap().get(normalize(name)) || '';
+  }
+
+  function localizedRegionName(code, fallback) {
+    if (!code) return fallback || '';
+    const lang = loc();
+    let dn = displayRegionByLocale.get(lang);
+    if (!dn) {
+      try {
+        dn = new Intl.DisplayNames([lang], { type: 'region' });
+      } catch (e) {
+        dn = null;
+      }
+      displayRegionByLocale.set(lang, dn);
     }
-    const code = regionByName.get(normalize(name));
+    try {
+      const name = dn ? dn.of(code) : '';
+      if (name && name !== code) return name;
+    } catch (e) { /* ignoré */ }
+    const worldEntry = state.worldCountries.find((c) => c.code === code);
+    return fallback || (worldEntry && worldEntry.name) || code;
+  }
+
+  function displayCountry(value, fallbackName) {
+    if (!value || value === UNSPECIFIED) return tr('data.unspecified');
+    if (value === 'International') return 'International';
+    const code = countryCodeFor(value);
+    return code ? localizedRegionName(code, fallbackName || value) : value;
+  }
+
+  function countryFlag(nameOrCode) {
+    if (!flagsSupported() || !nameOrCode) return '';
+    const code = countryCodeFor(nameOrCode);
     return code
       ? String.fromCodePoint(...[...code].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65))
       : '';
@@ -408,9 +493,12 @@
     name.textContent = st.name;
     const meta = document.createElement('div');
     meta.className = 'station-meta text-truncate';
-    const flag = st.country !== UNSPECIFIED ? countryFlag(st.country) : '';
-    const countryShown = (flag ? flag + ' ' : '') + shown(st.country);
-    meta.textContent = [countryShown, shown(st.language), shown(st.genre)].join(' · ');
+    const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
+    const countryShown = (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
+    const genreLabel = st.genre !== UNSPECIFIED
+      ? st.genre
+      : (st.world && st.bitrate > 0 ? st.bitrate + ' kbps' : tr('data.unspecified'));
+    meta.textContent = [countryShown, shown(st.language), genreLabel].join(' · ');
     if (st.custom) {
       const cBadge = document.createElement('span');
       cBadge.className = 'badge-custom';
@@ -474,7 +562,51 @@
     btn.replaceChildren(icon(on ? 'bi-heart-fill' : 'bi-heart'));
   }
 
-  /* ---------- Catalogue combiné (officiel + flux personnalisés) ---------- */
+  /* ---------- Catalogue combiné (officiel + flux personnalisés + annuaire mondial) ---------- */
+  function registerWorldStationsInMap(list) {
+    if (!Array.isArray(list)) return;
+    list.forEach((raw) => {
+      const st = normalizeStation(raw);
+      if (!st || state.byId.has(st.id)) return;
+      st.world = true;
+      st.popularityScore = (st.votes || 0) + (st.logoUrl ? 20 : 0);
+      state.byId.set(st.id, st);
+      annotate(st);
+    });
+  }
+
+  function rememberWorldStation(st) {
+    if (!st || !st.world) return;
+    const savedMap = new Map();
+    state.worldSaved.forEach((item) => {
+      if (item && item.id) savedMap.set(item.id, item);
+    });
+    savedMap.set(st.id, {
+      id: st.id,
+      name: st.name,
+      country: st.country,
+      countryCode: st.countryCode,
+      language: st.language,
+      genre: st.genre,
+      streamUrl: st.streamUrl,
+      logoUrl: st.logoUrl,
+      website: st.website,
+      hls: st.hls,
+      bitrate: st.bitrate,
+      codec: st.codec,
+      votes: st.votes,
+      world: true
+    });
+    const favEntries = [];
+    const otherEntries = [];
+    savedMap.forEach((entry) => {
+      if (state.favorites.has(entry.id)) favEntries.push(entry);
+      else otherEntries.push(entry);
+    });
+    state.worldSaved = favEntries.concat(otherEntries.slice(-30));
+    store.set(KEYS.worldSaved, state.worldSaved);
+  }
+
   function rebuildCatalog() {
     state.stations = [];
     state.byId.clear();
@@ -486,6 +618,7 @@
     builtin.forEach((r, idx) => {
       const st = normalizeStation(r);
       if (!st || state.byId.has(st.id)) return;
+      if (!st.countryCode) st.countryCode = countryCodeFor(st.country);
       st.addedOrder = idx;
       st.popularityScore = (POPULAR_IDS.get(st.id) || 0) + (st.logoUrl ? 40 : 0) + (st.website ? 10 : 0);
       state.byId.set(st.id, st);
@@ -496,6 +629,7 @@
     custom.forEach((r, idx) => {
       const st = normalizeStation(r);
       if (!st || state.byId.has(st.id)) return;
+      if (!st.countryCode) st.countryCode = countryCodeFor(st.country);
       st.addedOrder = Number.isFinite(Number(r.addedAt)) ? Number(r.addedAt) : (builtin.length + idx + 1);
       st.popularityScore = 25;
       state.byId.set(st.id, st);
@@ -503,22 +637,41 @@
       annotate(st);
     });
 
+    registerWorldStationsInMap(state.worldSaved);
+    registerWorldStationsInMap(state.worldResults);
     fillFilterSelects();
   }
 
   /* ---------- Filtres et liste ---------- */
-  function fillSelect(select, label, values) {
-    select.replaceChildren();
+  function fillCountrySelect() {
+    el.country.replaceChildren();
     const all = document.createElement('option');
     all.value = ALL;
-    all.textContent = label;
-    select.appendChild(all);
-    [...new Set(values)].sort((a, b) => a.localeCompare(b, loc())).forEach((v) => {
-      const o = document.createElement('option');
-      o.value = v;
-      o.textContent = shown(v);
-      select.appendChild(o);
-    });
+    all.textContent = tr('filters.allCountries');
+    el.country.appendChild(all);
+
+    const byKey = new Map();
+    const addCountry = (rawName, explicitCode) => {
+      if (!rawName && !explicitCode) return;
+      const code = explicitCode || countryCodeFor(rawName);
+      const value = code || rawName;
+      if (!value || byKey.has(value)) return;
+      const flag = code ? countryFlag(code) : '';
+      const label = (flag ? flag + ' ' : '') + displayCountry(value, rawName);
+      byKey.set(value, label);
+    };
+
+    state.stations.forEach((s) => addCountry(s.country, s.countryCode));
+    state.worldCountries.forEach((c) => addCountry(c.name, c.code));
+
+    [...byKey.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1], loc()))
+      .forEach(([value, label]) => {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = label;
+        el.country.appendChild(o);
+      });
   }
 
   function fillLanguageSelect() {
@@ -546,7 +699,7 @@
   }
 
   function fillFilterSelects() {
-    fillSelect(el.country, tr('filters.allCountries'), state.stations.map((s) => s.country));
+    fillCountrySelect();
     fillLanguageSelect();
     fillGenreSelect();
   }
@@ -555,6 +708,14 @@
     if (!q) return true;
     const terms = q.split(/\s+/).filter(Boolean);
     return terms.every((t) => st.searchText.includes(t));
+  }
+
+  function matchesCountryFilter(st, countryFilter) {
+    if (countryFilter === ALL) return true;
+    if (/^[A-Z]{2}$/.test(countryFilter)) {
+      return st.countryCode === countryFilter || countryCodeFor(st.country) === countryFilter;
+    }
+    return st.country === countryFilter;
   }
 
   function stationPopularity(st) {
@@ -581,7 +742,7 @@
     return state.stations
       .filter((s) =>
         matchesSearch(s, q) &&
-        (f.country === ALL || s.country === f.country) &&
+        matchesCountryFilter(s, f.country) &&
         (f.language === ALL || s.langs.includes(f.language)) &&
         (f.genre === ALL || s.looseGenre === f.genre) &&
         (!f.theme || s.themeIds.includes(f.theme)) &&
@@ -589,8 +750,13 @@
       .sort(compareStations);
   }
 
+  function dedupedWorldResults() {
+    const curatedStreams = new Set(filteredStations().map((s) => s.streamUrl.replace(/\/$/, '')));
+    return state.worldResults.filter((s) => !curatedStreams.has(s.streamUrl.replace(/\/$/, '')));
+  }
+
   function favoriteStations(q) {
-    return state.stations
+    return [...state.byId.values()]
       .filter((s) => state.favorites.has(s.id) && matchesSearch(s, q))
       .sort(compareStations);
   }
@@ -602,7 +768,7 @@
       if (favs.length) return favs;
     }
     if (state.view === 'radios') {
-      const list = filteredStations();
+      const list = filteredStations().concat(dedupedWorldResults());
       if (list.length) return list;
     }
     return [...state.stations].sort(compareStations);
@@ -645,6 +811,7 @@
     if (!st) return;
     const adding = !state.favorites.has(id);
     if (adding) state.favorites.add(id); else state.favorites.delete(id);
+    if (st.world) rememberWorldStation(st);
     persistFavorites();
     if (state.view === 'favorites') {
       renderList();
@@ -693,7 +860,7 @@
     if (f.theme) parts.push(tr('theme.' + f.theme + '.title'));
     if (f.family) parts.push(tr('family.' + f.family));
     if (f.genre) parts.push(shown(f.genre));
-    if (f.country) parts.push(shown(f.country));
+    if (f.country) parts.push(displayCountry(f.country));
     if (f.language) parts.push(langLabel(f.language));
     if (parts.length) return parts.join(' · ');
     return f.query ? tr('view.search') : tr('view.all');
@@ -717,7 +884,168 @@
     el.chips.classList.toggle('d-none', chips.length === 0 || state.view !== 'radios');
   }
 
-  function renderList() {
+  function buildWorldSearchParams(offset) {
+    const f = state.filters;
+    const sp = new URLSearchParams();
+    sp.set('limit', String(WORLD_PAGE_SIZE));
+    sp.set('offset', String(offset || 0));
+    sp.set('sort', state.sort || 'popular');
+    const q = f.query.trim();
+    if (q) sp.set('q', q);
+    if (f.country && f.country !== ALL && f.country !== UNSPECIFIED && f.country !== 'International') {
+      if (/^[A-Z]{2}$/.test(f.country)) sp.set('countrycode', f.country);
+      else sp.set('country', f.country);
+    }
+    let tag = '';
+    if (f.family && FAMILY_TAGS[f.family]) tag = FAMILY_TAGS[f.family];
+    else if (f.theme && THEME_TAGS[f.theme]) tag = THEME_TAGS[f.theme];
+    else if (f.genre && f.genre !== ALL && f.genre !== UNSPECIFIED) tag = f.genre.split(/[,&/]/)[0].trim();
+    if (f.language === INSTRUMENTAL_KEY && !tag) tag = 'instrumental';
+    if (tag) sp.set('tag', tag);
+    if (f.language && f.language !== ALL && f.language !== INSTRUMENTAL_KEY) {
+      const rawLang = state.langLabels.get(f.language) || f.language;
+      sp.set('language', rawLang.toLowerCase());
+    }
+    return sp;
+  }
+
+  function currentWorldQueryKey() {
+    return buildWorldSearchParams(0).toString();
+  }
+
+  function syncCatalogEmptyState(curatedItems) {
+    const inFav = state.view === 'favorites';
+    const q = normalize(state.filters.query);
+    const total = state.stations.length;
+    if (total === 0 && !inFav && !state.worldResults.length) {
+      el.count.textContent = '';
+      showEmpty('bi-exclamation-triangle', tr('empty.catalog'), false);
+    } else if (curatedItems.length === 0 && inFav) {
+      if (q && favoriteStations('').length > 0) showEmpty('bi-search', tr('empty.noFavoritesMatch'), false);
+      else showEmpty('bi-heart', tr('empty.noFavorites'), true);
+    } else if (curatedItems.length === 0 && (inFav || (!state.worldLoading && dedupedWorldResults().length === 0))) {
+      showEmpty('bi-search', tr('empty.noMatch'), false);
+    } else {
+      el.empty.classList.add('d-none');
+    }
+  }
+
+  function paintWorldDirectory() {
+    if (!el.worldSection) return;
+    const inRadios = state.view === 'radios';
+    el.worldSection.classList.toggle('d-none', !inRadios);
+    if (!inRadios) return;
+
+    const items = dedupedWorldResults();
+    const frag = document.createDocumentFragment();
+    items.forEach((st) => {
+      const col = createCard(st);
+      paintFavoriteButton(col.querySelector('.btn-fav'), st);
+      frag.appendChild(col);
+    });
+    if (el.worldList) el.worldList.replaceChildren(frag);
+
+    if (el.worldLoading) el.worldLoading.classList.toggle('d-none', !state.worldLoading);
+    if (el.worldStatus) {
+      if (state.worldLoading && items.length === 0) {
+        el.worldStatus.textContent = tr('world.loading');
+      } else if (items.length > 0) {
+        el.worldStatus.textContent = trn('world.countShown', items.length);
+      } else {
+        el.worldStatus.textContent = tr('world.subtitle');
+      }
+    }
+    if (el.worldEmpty) {
+      if (!state.worldLoading && items.length === 0) {
+        el.worldEmpty.textContent = tr(state.worldError ? 'world.unavailable' : 'world.noMatch');
+        el.worldEmpty.classList.remove('d-none');
+      } else {
+        el.worldEmpty.classList.add('d-none');
+      }
+    }
+    if (el.worldMoreWrap && el.btnWorldMore) {
+      el.worldMoreWrap.classList.toggle('d-none', !state.worldHasMore || items.length === 0);
+      el.btnWorldMore.disabled = state.worldLoading;
+    }
+
+    syncCatalogEmptyState(filteredStations());
+    paintCardStates();
+  }
+
+  async function fetchWorldDirectory(opts) {
+    const append = !!(opts && opts.append);
+    const key = currentWorldQueryKey();
+    if (!append && state.worldQueryKey === key && (state.worldResults.length > 0 || state.worldLoading)) {
+      paintWorldDirectory();
+      return;
+    }
+
+    const requestId = ++worldRequestId;
+    const offset = append ? state.worldResults.length : 0;
+    if (!append) {
+      state.worldQueryKey = key;
+      state.worldResults = [];
+      state.worldHasMore = false;
+    }
+    state.worldLoading = true;
+    state.worldError = false;
+    paintWorldDirectory();
+
+    try {
+      const sp = buildWorldSearchParams(offset);
+      const res = await fetch('/api/stations?' + sp.toString(), { headers: { Accept: 'application/json' } });
+      if (requestId !== worldRequestId) return;
+      const body = await res.json().catch(() => null);
+      if (requestId !== worldRequestId) return;
+
+      if (!res.ok || !body || !Array.isArray(body.stations)) {
+        state.worldLoading = false;
+        state.worldError = true;
+        state.worldHasMore = false;
+        paintWorldDirectory();
+        return;
+      }
+
+      const incoming = body.stations.map(normalizeStation).filter(Boolean);
+      registerWorldStationsInMap(incoming);
+      if (append) {
+        const seen = new Set(state.worldResults.map((s) => s.id));
+        incoming.forEach((s) => {
+          const registered = state.byId.get(s.id) || s;
+          if (!seen.has(registered.id)) {
+            seen.add(registered.id);
+            state.worldResults.push(registered);
+          }
+        });
+      } else {
+        state.worldResults = incoming.map((s) => state.byId.get(s.id) || s);
+      }
+      state.worldHasMore = !!body.hasMore;
+      state.worldLoading = false;
+      state.worldError = false;
+      paintWorldDirectory();
+    } catch (e) {
+      if (requestId !== worldRequestId) return;
+      state.worldLoading = false;
+      state.worldError = true;
+      state.worldHasMore = false;
+      paintWorldDirectory();
+    }
+  }
+
+  function scheduleWorldDirectoryFetch(immediate) {
+    clearTimeout(worldDebounceTimer);
+    if (state.view !== 'radios') return;
+    if (immediate) {
+      fetchWorldDirectory({ append: false });
+      return;
+    }
+    worldDebounceTimer = setTimeout(() => {
+      if (state.view === 'radios') fetchWorldDirectory({ append: false });
+    }, 300);
+  }
+
+  function renderList(opts) {
     const inFav = state.view === 'favorites';
     const q = normalize(state.filters.query);
     const items = inFav ? favoriteStations(q) : filteredStations();
@@ -738,17 +1066,7 @@
         (items.length !== total ? ' ' + tr('count.of', { total: total }) : '');
     }
 
-    if (total === 0) {
-      el.count.textContent = '';
-      showEmpty('bi-exclamation-triangle', tr('empty.catalog'), false);
-    } else if (items.length === 0 && inFav) {
-      if (q && favoriteStations('').length > 0) showEmpty('bi-search', tr('empty.noFavoritesMatch'), false);
-      else showEmpty('bi-heart', tr('empty.noFavorites'), true);
-    } else if (items.length === 0) {
-      showEmpty('bi-search', tr('empty.noMatch'), false);
-    } else {
-      el.empty.classList.add('d-none');
-    }
+    syncCatalogEmptyState(items);
 
     const orphans = inFav && total > 0 ? orphanIds().length : 0;
     el.orphans.classList.toggle('d-none', orphans === 0);
@@ -757,6 +1075,14 @@
     renderChips();
     paintNav();
     paintCardStates();
+
+    if (inFav) {
+      if (el.worldSection) el.worldSection.classList.add('d-none');
+    } else {
+      const debounce = !!(opts && opts.debounceWorld);
+      scheduleWorldDirectoryFetch(!debounce);
+      paintWorldDirectory();
+    }
   }
 
   /* ---------- Accueil ---------- */
@@ -895,8 +1221,15 @@
     }
     const period = getDayPeriod();
     if (el.heroKicker) el.heroKicker.textContent = tr('home.hero.kicker.' + period);
-    const countries = new Set(state.stations.map((s) => s.country).filter((c) => c !== UNSPECIFIED)).size;
-    el.heroSummary.textContent = tr('home.hero.summary', { stations: I18N.number(total), countries: I18N.number(countries) });
+    const curatedCountries = new Set(state.stations.map((s) => s.countryCode || s.country).filter((c) => c && c !== UNSPECIFIED)).size;
+    if (state.worldStats && state.worldStats.stations > total) {
+      el.heroSummary.textContent = tr('home.hero.summaryWorld', {
+        stations: I18N.number(state.worldStats.stations),
+        countries: I18N.number(Math.max(curatedCountries, state.worldStats.countries || 0))
+      });
+    } else {
+      el.heroSummary.textContent = tr('home.hero.summary', { stations: I18N.number(total), countries: I18N.number(curatedCountries) });
+    }
 
     const st = pickSpotlightStation(period);
     state.spotlightStation = st;
@@ -906,8 +1239,8 @@
         const logoBox = makeLogo(st, true);
         el.spotlightLogo.replaceChildren(...logoBox.childNodes);
         el.spotlightName.textContent = st.name;
-        const flag = st.country !== UNSPECIFIED ? countryFlag(st.country) : '';
-        const countryShown = (flag ? flag + ' ' : '') + shown(st.country);
+        const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
+        const countryShown = (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
         el.spotlightMeta.textContent = [countryShown, shown(st.language), shown(st.genre)].join(' · ');
         paintSpotlightState();
       }
@@ -1008,9 +1341,30 @@
     fillCollapsibleCategory(el.genres, el.btnToggleGenres, genreCards, CATEGORY_CAPS.genres, 'genres');
 
     const byCountry = new Map();
-    st.forEach((s) => byCountry.set(s.country, (byCountry.get(s.country) || 0) + 1));
-    const countryCards = [...byCountry.entries()].sort((a, b) => b[1] - a[1] || shown(a[0]).localeCompare(shown(b[0]), loc()))
-      .map(([c, n]) => makeCategoryCard({ icon: 'bi-geo-alt-fill', flag: countryFlag(c), title: shown(c), lines: [count(n)], patch: { country: c } }));
+    const bumpCountry = (key, rawName, countToAdd, isCurated) => {
+      if (!key) return;
+      const cur = byCountry.get(key) || { key, rawName, curated: 0, world: 0 };
+      if (isCurated) cur.curated += countToAdd;
+      else cur.world = Math.max(cur.world, countToAdd);
+      if (!cur.rawName && rawName) cur.rawName = rawName;
+      byCountry.set(key, cur);
+    };
+    st.forEach((s) => {
+      const key = s.countryCode || s.country;
+      bumpCountry(key, s.country, 1, true);
+    });
+    state.worldCountries.forEach((wc) => bumpCountry(wc.code, wc.name, wc.count, false));
+
+    const countryCards = [...byCountry.values()]
+      .map((item) => ({ ...item, total: item.world > 0 ? item.world + item.curated : item.curated }))
+      .sort((a, b) => (b.curated > 0) - (a.curated > 0) || b.total - a.total || displayCountry(a.key, a.rawName).localeCompare(displayCountry(b.key, b.rawName), loc()))
+      .map((item) => makeCategoryCard({
+        icon: 'bi-geo-alt-fill',
+        flag: countryFlag(item.key),
+        title: displayCountry(item.key, item.rawName),
+        lines: [trn('count.stations', item.total)],
+        patch: { country: item.key }
+      }));
     fillCollapsibleCategory(el.countries, el.btnToggleCountries, countryCards, CATEGORY_CAPS.countries, 'countries');
 
     const byLang = new Map();
@@ -1371,9 +1725,15 @@
     const st = state.current;
     if (!st) return;
     const view = state.view === 'favorites' && state.favorites.has(st.id) ? 'favorites' : 'radios';
-    if (view === 'radios' && !filteredStations().some((s) => s.id === st.id)) resetFilters();
+    if (view === 'radios' && !filteredStations().some((s) => s.id === st.id) && !dedupedWorldResults().some((s) => s.id === st.id)) {
+      resetFilters();
+    }
     if (state.view !== view) goTo(view); else renderList();
-    const card = [...el.list.querySelectorAll('.station-card')].find((c) => c.dataset.id === st.id);
+    const cards = [
+      ...el.list.querySelectorAll('.station-card'),
+      ...(el.worldList ? el.worldList.querySelectorAll('.station-card') : [])
+    ];
+    const card = cards.find((c) => c.dataset.id === st.id);
     if (!card) return;
     card.scrollIntoView({ block: 'nearest' });
     card.classList.add('flash');
@@ -1542,8 +1902,8 @@
       const sLogo = makeLogo(st, true);
       el.sheetLogo.replaceChildren(...sLogo.childNodes);
       if (st) {
-        const flag = st.country !== UNSPECIFIED ? countryFlag(st.country) : '';
-        const countryShown = (flag ? flag + ' ' : '') + shown(st.country);
+        const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
+        const countryShown = (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
         el.sheetMeta.textContent = [countryShown, shown(st.language), shown(st.genre)].join(' · ');
         if (st.website) {
           el.sheetWebsite.href = st.website;
@@ -1655,20 +2015,26 @@
     }, 3000);
   }
 
+  function setAudioVolume(v) {
+    const num = Number(v);
+    audio.volume = Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.8;
+  }
+
   function cancelFade() {
     if (fadeRaf) { cancelAnimationFrame(fadeRaf); fadeRaf = null; }
   }
 
   function fadeInVolume() {
     cancelFade();
-    const target = state.muted ? 0 : state.volume / 100;
-    if (target <= 0) { audio.volume = 0; return; }
-    const start = performance.now();
+    const target = state.muted ? 0 : Math.max(0, Math.min(1, state.volume / 100));
+    if (target <= 0) { setAudioVolume(0); return; }
+    let start = null;
     const duration = 240;
-    audio.volume = 0;
+    setAudioVolume(0);
     const tick = (now) => {
-      const p = Math.min(1, (now - start) / duration);
-      audio.volume = target * p;
+      if (start === null) start = now;
+      const p = Math.max(0, Math.min(1, (now - start) / duration));
+      setAudioVolume(target * p);
       if (p < 1 && state.wantPlay) fadeRaf = requestAnimationFrame(tick);
       else fadeRaf = null;
     };
@@ -1678,17 +2044,18 @@
   function fadeOutAndStop(done) {
     cancelFade();
     const startVol = audio.volume;
-    const start = performance.now();
+    let start = null;
     const duration = 2200;
     const tick = (now) => {
-      const p = Math.min(1, (now - start) / duration);
-      audio.volume = startVol * (1 - p);
+      if (start === null) start = now;
+      const p = Math.max(0, Math.min(1, (now - start) / duration));
+      setAudioVolume(startVol * (1 - p));
       if (p < 1 && state.wantPlay) {
         fadeRaf = requestAnimationFrame(tick);
       } else {
         fadeRaf = null;
         stopPlayback();
-        audio.volume = state.volume / 100;
+        setAudioVolume(state.volume / 100);
         if (done) done();
       }
     };
@@ -1914,6 +2281,7 @@
   function selectStation(id, autoplay) {
     const st = state.byId.get(id);
     if (!st) return;
+    if (st.world) rememberWorldStation(st);
     if (state.current && state.current.id === st.id) {
       if (autoplay) togglePlay();
       return;
@@ -1944,9 +2312,11 @@
   }
 
   function playRandomStation() {
-    const pool = state.stations.length > 1 && state.current
-      ? state.stations.filter((s) => s.id !== state.current.id)
-      : state.stations;
+    const worldPool = dedupedWorldResults();
+    const combined = state.view === 'radios' && worldPool.length ? state.stations.concat(worldPool) : state.stations;
+    const pool = combined.length > 1 && state.current
+      ? combined.filter((s) => s.id !== state.current.id)
+      : combined;
     if (!pool.length) return;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     selectStation(pick.id, true);
@@ -2110,7 +2480,7 @@
   /* ---------- Volume ---------- */
   function applyVolume() {
     cancelFade();
-    audio.volume = state.volume / 100;
+    setAudioVolume(state.volume / 100);
     audio.muted = state.muted;
     const silent = state.muted || state.volume === 0;
     const name = silent ? 'bi-volume-mute-fill' : state.volume < 50 ? 'bi-volume-down-fill' : 'bi-volume-up-fill';
@@ -2174,6 +2544,11 @@
       exportedAt: new Date().toISOString(),
       favorites: [...state.favorites],
       customStations: state.customStations,
+      worldStations: [...state.byId.values()].filter((s) => s.world && state.favorites.has(s.id)).map((s) => ({
+        id: s.id, name: s.name, streamUrl: s.streamUrl, country: s.country, countryCode: s.countryCode,
+        language: s.language, genre: s.genre, logoUrl: s.logoUrl, website: s.website,
+        hls: s.hls, bitrate: s.bitrate, codec: s.codec, votes: s.votes, world: true
+      })),
       preferences: {
         theme: state.theme,
         sort: state.sort,
@@ -2220,8 +2595,19 @@
             customAdded++;
           });
           store.set(KEYS.custom, state.customStations);
-          rebuildCatalog();
         }
+        if (Array.isArray(data.worldStations)) {
+          const savedIds = new Set(state.worldSaved.map((s) => s && s.id).filter(Boolean));
+          data.worldStations.forEach((raw) => {
+            const st = normalizeStation(raw);
+            if (st && st.world && !savedIds.has(st.id)) {
+              savedIds.add(st.id);
+              state.worldSaved.push(st);
+            }
+          });
+          store.set(KEYS.worldSaved, state.worldSaved);
+        }
+        if (customAdded > 0 || Array.isArray(data.worldStations)) rebuildCatalog();
         let favAdded = 0;
         if (Array.isArray(data.favorites)) {
           data.favorites.forEach((id) => {
@@ -2317,9 +2703,14 @@
     else if (btn.dataset.action === 'favorite') toggleFavorite(id);
     else if (btn.dataset.action === 'remove-custom') removeCustomStation(id);
   }
-  [el.list, el.homeFavoritesList, el.recents, el.momentList, el.picks].forEach((c) => {
+  [el.list, el.worldList, el.homeFavoritesList, el.recents, el.momentList, el.picks].forEach((c) => {
     if (c) c.addEventListener('click', onStationClick);
   });
+  if (el.btnWorldMore) {
+    el.btnWorldMore.addEventListener('click', () => {
+      if (!state.worldLoading && state.worldHasMore) fetchWorldDirectory({ append: true });
+    });
+  }
 
   if (el.explorerTabs) {
     el.explorerTabs.addEventListener('click', (e) => {
@@ -2370,7 +2761,7 @@
   el.search.addEventListener('input', () => {
     state.filters.query = el.search.value;
     el.clearSearch.classList.toggle('d-none', !el.search.value);
-    if (state.view !== 'home') renderList();
+    if (state.view !== 'home') renderList({ debounceWorld: true });
     else if (el.search.value.trim()) goTo('radios');
   });
   el.clearSearch.addEventListener('click', () => {
@@ -2473,10 +2864,14 @@
 
   if (el.btnSettingsCustom) {
     el.btnSettingsCustom.addEventListener('click', () => {
-      if (window.bootstrap) {
-        const s = window.bootstrap.Offcanvas.getInstance(el.settingsPanel);
-        if (s) s.hide();
-        window.bootstrap.Modal.getOrCreateInstance(el.customModal).show();
+      if (!window.bootstrap || !el.customModal) return;
+      const modal = window.bootstrap.Modal.getOrCreateInstance(el.customModal);
+      const settingsOc = el.settingsPanel ? window.bootstrap.Offcanvas.getInstance(el.settingsPanel) : null;
+      if (settingsOc && el.settingsPanel.classList.contains('show')) {
+        el.settingsPanel.addEventListener('hidden.bs.offcanvas', () => modal.show(), { once: true });
+        settingsOc.hide();
+      } else {
+        modal.show();
       }
     });
   }
@@ -2635,6 +3030,59 @@
   }
 
   /* ---------- Initialisation ---------- */
+  async function loadWorldBootstrap() {
+    const cachedCountries = store.get(KEYS.worldCountriesCache, null);
+    if (cachedCountries && Array.isArray(cachedCountries.countries) && (Date.now() - Number(cachedCountries.ts || 0)) < WORLD_COUNTRIES_TTL_MS) {
+      state.worldCountries = cachedCountries.countries;
+      fillCountrySelect();
+      syncFilterControls();
+      if (state.view === 'home') renderCategories();
+    } else {
+      try {
+        const res = await fetch('/api/stations?mode=countries', { headers: { Accept: 'application/json' } });
+        const body = await res.json().catch(() => null);
+        if (res.ok && body && Array.isArray(body.countries)) {
+          state.worldCountries = body.countries;
+          store.set(KEYS.worldCountriesCache, { ts: Date.now(), countries: body.countries });
+          fillCountrySelect();
+          syncFilterControls();
+          if (state.view === 'home') renderCategories();
+        }
+      } catch (e) { /* annuaire mondial facultatif hors ligne */ }
+    }
+
+    const cachedStats = store.get(KEYS.worldStatsCache, null);
+    if (cachedStats && cachedStats.stats && (Date.now() - Number(cachedStats.ts || 0)) < WORLD_STATS_TTL_MS) {
+      state.worldStats = cachedStats.stats;
+      if (state.view === 'home') renderHero();
+    } else {
+      try {
+        const res = await fetch('/api/stations?mode=stats', { headers: { Accept: 'application/json' } });
+        const body = await res.json().catch(() => null);
+        if (res.ok && body && body.stations > 0) {
+          state.worldStats = body;
+          store.set(KEYS.worldStatsCache, { ts: Date.now(), stats: body });
+          if (state.view === 'home') renderHero();
+        }
+      } catch (e) { /* facultatif hors ligne */ }
+    }
+  }
+
+  async function resolveLinkedWorldStation(linkedId) {
+    if (!linkedId || !linkedId.startsWith('rb:')) return;
+    try {
+      const res = await fetch('/api/stations?mode=byuuid&uuid=' + encodeURIComponent(linkedId.slice(3)), {
+        headers: { Accept: 'application/json' }
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body && body.station) {
+        registerWorldStationsInMap([body.station]);
+        const st = state.byId.get(body.station.id);
+        if (st) selectStation(st.id, false);
+      }
+    } catch (e) { /* station partagée introuvable */ }
+  }
+
   function init() {
     I18N.init();
     I18N.applyTo(document);
@@ -2646,6 +3094,8 @@
 
     const savedCustom = store.get(KEYS.custom, []);
     state.customStations = Array.isArray(savedCustom) ? savedCustom : [];
+    const savedWorld = store.get(KEYS.worldSaved, []);
+    state.worldSaved = Array.isArray(savedWorld) ? savedWorld : [];
     rebuildCatalog();
 
     const favs = store.get(KEYS.favorites, []);
@@ -2671,6 +3121,7 @@
 
     applyView(viewFromHash(), false);
     loadWeather({ force: false });
+    loadWorldBootstrap();
     setStatus('idle');
     updateLanguageControls();
     updateSleepUi();
@@ -2681,6 +3132,8 @@
     const last = store.get(KEYS.last, null);
     if (linkedId && state.byId.has(linkedId)) {
       selectStation(linkedId, false);
+    } else if (linkedId && linkedId.startsWith('rb:')) {
+      resolveLinkedWorldStation(linkedId);
     } else if (typeof last === 'string' && state.byId.has(last)) {
       selectStation(last, false);
     }

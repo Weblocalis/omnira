@@ -22,7 +22,7 @@
   <meta name="twitter:image" content="https://omnira-88c.pages.dev/assets/images/og-image.jpg">
   <meta name="twitter:title" data-i18n-content="meta.title" content="Omnira - Your World of Radio.">
   <meta name="twitter:description" data-i18n-content="meta.description" content="Discover Omnira, your international radio player. Listen to radio stations from around the world, explore music genres and languages, and enjoy your favorite stations in one place.">
-  <meta name="theme-color" content="#0f1216">
+  <meta name="theme-color" content="#090c10">
   <script src="assets/js/theme-init.js"></script>
 
   <link rel="manifest" href="manifest.webmanifest">
@@ -108,7 +108,7 @@
     <div class="container py-2">
       <div class="header-inner">
         <a href="#accueil" class="header-brand text-decoration-none text-reset" aria-label="Omnira, back to home" data-i18n-aria-label="header.home">
-          <i class="bi bi-broadcast fs-4 text-accent" aria-hidden="true"></i>
+          <span class="brand-mark" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
           <h1 class="h5 mb-0">Omnira</h1>
         </a>
         <nav id="top-nav" class="top-nav d-none d-lg-flex" aria-label="Main navigation" data-i18n-aria-label="nav.aria">
@@ -197,6 +197,9 @@
       </section>
 
       <section id="home-hero" class="home-hero d-none" aria-labelledby="h-hero">
+        <div class="home-hero-media" aria-hidden="true">
+          <img src="assets/images/hero-acoustic.jpg" alt="" referrerpolicy="no-referrer">
+        </div>
         <div class="home-hero-main">
           <p id="hero-kicker" class="home-hero-kicker mb-1"></p>
           <h2 id="h-hero" class="home-hero-title" data-i18n="home.hero.title">Tune into the world, without noise.</h2>
@@ -223,12 +226,17 @@
         </div>
 
         <div id="hero-spotlight" class="home-spotlight d-none">
-          <p class="home-spotlight-kicker mb-2" data-i18n="home.spotlight.kicker">Spotlight for this hour</p>
-          <div class="d-flex align-items-center gap-3">
-            <div id="spotlight-logo" class="logo logo-lg" aria-hidden="true"><i class="bi bi-broadcast"></i></div>
-            <div class="min-w-0 flex-grow-1">
-              <div id="spotlight-name" class="fw-semibold text-truncate"></div>
-              <div id="spotlight-meta" class="small text-muted-ui text-truncate"></div>
+          <div class="spotlight-media" aria-hidden="true">
+            <img src="assets/images/spotlight-wave.jpg" alt="" referrerpolicy="no-referrer">
+          </div>
+          <div class="spotlight-content">
+            <p class="home-spotlight-kicker mb-2" data-i18n="home.spotlight.kicker">Spotlight for this hour</p>
+            <div class="d-flex align-items-center gap-3">
+              <div id="spotlight-logo" class="logo logo-lg" aria-hidden="true"><i class="bi bi-broadcast"></i></div>
+              <div class="min-w-0 flex-grow-1">
+                <div id="spotlight-name" class="fw-semibold text-truncate"></div>
+                <div id="spotlight-meta" class="small text-muted-ui text-truncate"></div>
+              </div>
             </div>
           </div>
           <div class="home-spotlight-footer mt-3">
@@ -435,6 +443,30 @@
     <a id="empty-action" href="#radios" class="btn btn-accent btn-touch d-none" data-i18n="empty.browse">Browse Stations</a>
   </div>
 </section>
+
+      <section id="world-directory-section" class="world-directory-section mt-4 d-none" aria-labelledby="h-world-dir">
+        <div class="section-head">
+          <div>
+            <h3 id="h-world-dir" class="section-title mb-0 d-flex align-items-center gap-2">
+              <i class="bi bi-globe-europe-africa text-accent" aria-hidden="true"></i>
+              <span data-i18n="world.title">Worldwide Radio Directory</span>
+            </h3>
+            <p id="world-status" class="small text-muted-ui mb-0" data-i18n="world.subtitle">Live public streams from every country, updated continuously.</p>
+          </div>
+          <span id="world-loading" class="world-loading-badge d-none" role="status" aria-live="polite">
+            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+            <span data-i18n="world.loading">Searching worldwide…</span>
+          </span>
+        </div>
+        <div id="world-station-list" class="row g-2 row-cols-1 row-cols-md-2 row-cols-xl-3"></div>
+        <p id="world-empty" class="small text-muted-ui py-3 mb-0 d-none"></p>
+        <div id="world-more-wrap" class="text-center mt-3 d-none">
+          <button id="btn-world-more" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center gap-2">
+            <i class="bi bi-broadcast" aria-hidden="true"></i>
+            <span data-i18n="world.loadMore">Load more stations</span>
+          </button>
+        </div>
+      </section>
 
       <aside id="ad-catalog-container" class="ad-slot-wrap mt-4 d-none" aria-label="Advertisement" data-i18n-aria-label="ads.label"></aside>
 
@@ -657,7 +689,7 @@
 
   <!-- Modal : Ajouter une station personnalisée -->
   <div class="modal fade" id="custom-station-modal" tabindex="-1" aria-labelledby="custom-modal-title" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content custom-modal-surface">
         <div class="modal-header">
           <h2 class="modal-title h5" id="custom-modal-title" data-i18n="custom.title">Add Custom Stream</h2>
@@ -731,7 +763,6 @@
         <legend class="h6" data-i18n="settings.custom.title">Custom Streams</legend>
         <p class="small text-muted-ui mb-2" data-i18n="settings.custom.desc">Add any public HTTPS radio stream URL directly to your personal catalog.</p>
         <button id="btn-settings-custom" type="button" class="btn btn-outline-secondary btn-touch w-100 text-start"
-                data-bs-dismiss="offcanvas" data-bs-toggle="modal" data-bs-target="#custom-station-modal"
                 data-i18n="settings.custom.add">Add a custom station</button>
       </fieldset>
 

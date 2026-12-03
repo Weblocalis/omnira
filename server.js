@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleWeatherRequest } from './functions/_shared/weather.js';
+import { handleStationsRequest } from './functions/_shared/radio-directory.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -21,10 +22,17 @@ app.use((req, res, next) => {
   next();
 });
 
-// Local development proxy; production uses the Cloudflare Pages Function in functions/api/weather.js.
+// Local development proxies; production uses Cloudflare Pages Functions in functions/api/.
 app.get('/api/weather', async (req, res) => {
   const request = new Request(new URL(req.originalUrl, 'http://localhost'));
   const response = await handleWeatherRequest(request);
+  response.headers.forEach((value, key) => res.setHeader(key, value));
+  res.status(response.status).send(await response.text());
+});
+
+app.get('/api/stations', async (req, res) => {
+  const request = new Request(new URL(req.originalUrl, 'http://localhost'));
+  const response = await handleStationsRequest(request);
   response.headers.forEach((value, key) => res.setHeader(key, value));
   res.status(response.status).send(await response.text());
 });

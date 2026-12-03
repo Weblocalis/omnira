@@ -6,5 +6,5 @@
   var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
   var m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', dark ? '#0f1216' : '#f4f6f9');
+  if (m) m.setAttribute('content', dark ? '#090c10' : '#f4f6f9');
 })();

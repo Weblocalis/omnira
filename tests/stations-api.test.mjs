@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  clearRadioDirectoryCache,
+  handleStationsRequest,
+  normalizeRadioBrowserStation
+} from '../functions/_shared/radio-directory.js';
+
+test('normalizes valid public HTTPS station and strips unsafe/private URLs', () => {
+  const valid = normalizeRadioBrowserStation({
+    stationuuid: '12345678-1234-1234-1234-1234567890ab',
+    name: '  Radio Tokyo  ',
+    country: 'Japan',
+    countrycode: 'jp',
+    language: 'japanese, english',
+    tags: 'j-pop, anime, electronic',
+    url_resolved: 'https://stream.example.jp/live.mp3',
+    favicon: 'https://example.jp/logo.png',
+    homepage: 'https://example.jp/',
+    bitrate: 192,
+    codec: 'mp3',
+    votes: 420
+  });
+  assert.ok(valid);
+  assert.equal(valid.id, 'rb:12345678-1234-1234-1234-1234567890ab');
+  assert.equal(valid.countryCode, 'JP');
+  assert.equal(valid.bitrate, 192);
+  assert.equal(valid.codec, 'MP3');
+
+  const blockedLocal = normalizeRadioBrowserStation({
+    stationuuid: '12345678-1234-1234-1234-1234567890cd',
+    name: 'Internal SSRF',
+    url_resolved: 'http://127.0.0.1:8000/stream.mp3'
+  }, { httpsOnly: false });
+  assert.equal(blockedLocal, null);
+
+  const blockedJs = normalizeRadioBrowserStation({
+    stationuuid: '12345678-1234-1234-1234-1234567890ef',
+    name: 'XSS Stream',
+    url_resolved: 'javascript:alert(1)'
+  }, { httpsOnly: false });
+  assert.equal(blockedJs, null);
+});
+
+test('returns normalized stations from search endpoint and validates mode', async () => {
+  clearRadioDirectoryCache();
+  const mockFetch = async (url) => {
+    assert.match(url, /^https:\/\/de1\.api\.radio-browser\.info\/json\/stations\/search/);
+    return new Response(JSON.stringify([
+      {
+        stationuuid: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        name: 'FIP World Test',
+        country: 'France',
+        countrycode: 'FR',
+        language: 'french',
+        tags: 'eclectic, jazz',
+        url_resolved: 'https://icecast.radiofrance.fr/fip-midfi.mp3',
+        favicon: 'http://insecure-logo.example/logo.png',
+        homepage: 'https://www.radiofrance.fr/fip',
+        bitrate: 128,
+        codec: 'MP3',
+        votes: 900,
+        lastcheckok: 1
+      },
+      {
+        stationuuid: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee',
+        name: 'Broken Station',
+        url_resolved: 'https://broken.example/stream.mp3',
+        lastcheckok: 0
+      }
+    ]), { status: 200 });
+  };
+
+  const res = await handleStationsRequest(
+    new Request('http://localhost/api/stations?countrycode=fr&sort=popular&limit=10'),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.stations.length, 1);
+  assert.equal(body.stations[0].name, 'FIP World Test');
+  assert.equal(body.stations[0].logoUrl, '');
+
+  const badMode = await handleStationsRequest(new Request('http://localhost/api/stations?mode=unknown'), { fetch: mockFetch });
+  assert.equal(badMode.status, 400);
+});
+
+test('returns deduplicated countries list', async () => {
+  clearRadioDirectoryCache();
+  const mockFetch = async () => new Response(JSON.stringify([
+    { name: 'France', iso_3166_1: 'FR', stationcount: 3000 },
+    { name: 'France Dup', iso_3166_1: 'FR', stationcount: 2 },
+    { name: 'Invalid', iso_3166_1: '', stationcount: 50 }
+  ]), { status: 200 });
+
+  const res = await handleStationsRequest(new Request('http://localhost/api/stations?mode=countries'), { fetch: mockFetch });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.deepEqual(body.countries, [{ code: 'FR', name: 'France', count: 3000 }]);
+});
