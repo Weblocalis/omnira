@@ -406,6 +406,7 @@
       }
     } catch (e) { /* Intl.DisplayNames indisponible */ }
     [
+      ['france', 'FR'],
       ['the united states of america', 'US'], ['united states', 'US'], ['usa', 'US'],
       ['the russian federation', 'RU'], ['russia', 'RU'],
       ['the united kingdom', 'GB'], ['uk', 'GB'],
