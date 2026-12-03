@@ -1512,7 +1512,7 @@ body::before {
   align-items: center;
   justify-content: space-between;
   gap: .75rem;
-  min-height: 28px;
+  min-height: 44px;
   transition: color .15s ease;
 }
 .guide-faq summary:hover { color: var(--accent); }
