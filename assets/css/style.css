@@ -1671,3 +1671,43 @@ body::before {
   }
 }
 
+
+
+/* Correctif mobile : contenir la liste des stations similaires */
+@media (max-width: 575.98px) {
+  .now-playing-sheet #sheet-similar-block,
+  .now-playing-sheet .sheet-similar-list {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .now-playing-sheet .sheet-similar-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .now-playing-sheet .sheet-similar-item {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .now-playing-sheet .sheet-similar-item .logo {
+    flex: 0 0 38px;
+  }
+
+  .now-playing-sheet .sheet-similar-item > .min-w-0 {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .now-playing-sheet .sheet-similar-item .text-truncate {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
