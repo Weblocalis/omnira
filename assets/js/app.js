@@ -2352,17 +2352,19 @@
 
   async function resolvePlaylistUrl(url) {
     if (!isPlaylistFile(url)) return url;
+    let timer = null;
     try {
       const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 3500);
+      timer = setTimeout(() => controller.abort(), 3500);
       const res = await fetch(url, { signal: controller.signal });
-      clearTimeout(t);
       if (!res.ok) return url;
       const body = await res.text();
       const match = body.match(/https?:\/\/[^\s"'<>]+/i);
       return match ? match[0] : url;
     } catch (e) {
       return url;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
