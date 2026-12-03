@@ -231,7 +231,10 @@
     streamInfoKey: '',
     streamInfoParams: null,
     nowPlayingTrack: '',
+    nowPlayingArtist: '',
+    nowPlayingProgram: '',
     nowPlayingForId: '',
+    streamStationInfo: null,
     sleepEndsAt: 0,
     sleepMinutes: 0,
     spotlightStation: null,
@@ -310,7 +313,8 @@
     mute: $('btn-mute'), volume: $('volume'), volumeValue: $('volume-value'),
     sheetMute: $('sheet-mute'), sheetVolume: $('sheet-volume'), sheetVolumeValue: $('sheet-volume-value'),
     sheet: $('now-playing-sheet'), sheetLogo: $('sheet-logo'), sheetName: $('sheet-name'),
-    sheetMeta: $('sheet-meta'), sheetTrackBox: $('sheet-track-box'), sheetTrack: $('sheet-track'), sheetTrackSearch: $('sheet-track-search'),
+    sheetMeta: $('sheet-meta'), sheetDescription: $('sheet-description'), sheetTrackBox: $('sheet-track-box'), sheetTrack: $('sheet-track'),
+    sheetTrackArtist: $('sheet-track-artist'), sheetProgramBox: $('sheet-program-box'), sheetProgram: $('sheet-program'), sheetTrackSearch: $('sheet-track-search'),
     sheetDot: $('sheet-dot'), sheetStatus: $('sheet-status'),
     sheetTimer: $('sheet-timer'), sheetQuality: $('sheet-quality'), sheetEq: $('sheet-eq'),
     sheetRandom: $('sheet-random'), sheetPrev: $('sheet-prev'), sheetPlay: $('sheet-play'),
@@ -1950,18 +1954,19 @@
     if (!hasMediaSession) return;
     try {
       const st = state.current;
-      const track = st && state.nowPlayingForId === st.id ? state.nowPlayingTrack : '';
-      const nextSig = st ? `${st.id}|${track}` : '';
+      const hasTrackInfo = st && state.nowPlayingForId === st.id;
+      const track = hasTrackInfo ? state.nowPlayingTrack : '';
+      const artist = hasTrackInfo ? state.nowPlayingArtist : '';
+      const program = hasTrackInfo ? state.nowPlayingProgram : '';
+      const nextSig = st ? `${st.id}|${track}|${artist}|${program}` : '';
       if (st && mediaSessionSignature !== nextSig) {
         const artwork = st.logoUrl
           ? [{ src: st.logoUrl }]
           : [{ src: new URL('assets/icons/icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }];
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: track || st.name,
-          artist: track
-            ? st.name + (st.country !== UNSPECIFIED ? ' · ' + displayCountry(st.countryCode || st.country, st.country) : '')
-            : (st.country !== UNSPECIFIED ? displayCountry(st.countryCode || st.country, st.country) + ' · ' + tr('app.name') : tr('app.name')),
-          album: st.genre !== UNSPECIFIED ? st.genre : undefined,
+          title: track || program || st.name,
+          artist: artist || st.name,
+          album: program || (st.genre !== UNSPECIFIED ? st.genre : undefined),
           artwork
         });
         mediaSessionSignature = nextSig;
@@ -1989,29 +1994,78 @@
     if (nowPlayingAbort) { try { nowPlayingAbort.abort(); } catch (e) { /* ignored */ } nowPlayingAbort = null; }
   }
 
-  function paintTrackInfo() {
-    const st = state.current;
-    const track = st && state.nowPlayingForId === st.id ? state.nowPlayingTrack : '';
-    if (el.sheetTrackBox && el.sheetTrack && el.sheetTrackSearch) {
-      if (track) {
-        el.sheetTrack.textContent = track;
-        el.sheetTrackSearch.href = 'https://www.google.com/search?q=' + encodeURIComponent(track);
-        el.sheetTrackBox.classList.remove('d-none');
-      } else {
-        el.sheetTrack.textContent = '';
-        el.sheetTrackSearch.href = '#';
-        el.sheetTrackBox.classList.add('d-none');
-      }
+  function parseNowPlayingMetadata(rawTitle, rawArtist = '', rawProgram = '') {
+    const raw = String(rawTitle || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    let title = raw;
+    let artist = String(rawArtist || '').trim().slice(0, 100);
+    let program = String(rawProgram || '').trim().slice(0, 120);
+    const programMatch = raw.match(/^(?:show|programme|program|émission|emission|on[ -]?air)\s*[:–—-]\s*(.+)$/i);
+    if (programMatch) { title = ''; program = program || programMatch[1].trim(); }
+    else if (!artist) {
+      const split = raw.match(/^(.{1,90}?)\s+[–—-]\s+(.{1,120})$/);
+      if (split) { artist = split[1].trim(); title = split[2].trim(); }
     }
+    return { title: title.slice(0, 140), artist: artist.slice(0, 100), program: program.slice(0, 120) };
   }
 
-  function applyNowPlayingTrack(rawTitle) {
+  function paintTrackInfo() {
+    const current = state.current && state.nowPlayingForId === state.current.id;
+    const track = current ? state.nowPlayingTrack : '';
+    const artist = current ? state.nowPlayingArtist : '';
+    const program = current ? state.nowPlayingProgram : '';
+    if (!el.sheetTrackBox || !el.sheetTrack || !el.sheetTrackSearch) return;
+    el.sheetTrack.textContent = track;
+    if (el.sheetTrackArtist) {
+      el.sheetTrackArtist.textContent = artist;
+      el.sheetTrackArtist.classList.toggle('d-none', !artist);
+    }
+    if (el.sheetProgramBox && el.sheetProgram) {
+      el.sheetProgram.textContent = program;
+      el.sheetProgramBox.classList.toggle('d-none', !program);
+    }
+    el.sheetTrackSearch.href = track ? 'https://www.google.com/search?q=' + encodeURIComponent([artist, track].filter(Boolean).join(' ')) : '#';
+    el.sheetTrackSearch.classList.toggle('d-none', !track);
+    el.sheetTrackBox.classList.toggle('d-none', !track && !program);
+  }
+
+  function readId3TextFrame(bytes, wantedId) {
+    if (!(bytes instanceof Uint8Array) || bytes.length < 10) return '';
+    const hasHeader = bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33;
+    let offset = hasHeader ? 10 : 0;
+    const version = hasHeader ? bytes[3] : 4;
+    while (offset + 10 <= bytes.length) {
+      const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+      if (!/^[A-Z0-9]{4}$/.test(id)) break;
+      const size = version >= 4
+        ? ((bytes[offset + 4] & 0x7f) << 21) | ((bytes[offset + 5] & 0x7f) << 14) | ((bytes[offset + 6] & 0x7f) << 7) | (bytes[offset + 7] & 0x7f)
+        : (bytes[offset + 4] * 0x1000000) + (bytes[offset + 5] << 16) + (bytes[offset + 6] << 8) + bytes[offset + 7];
+      if (!size || offset + 10 + size > bytes.length) break;
+      if (id === wantedId) {
+        const payload = bytes.subarray(offset + 10, offset + 10 + size);
+        let decoder;
+        try { decoder = new TextDecoder(payload[0] === 0 ? 'iso-8859-1' : payload[0] === 1 ? 'utf-16' : payload[0] === 2 ? 'utf-16be' : 'utf-8'); }
+        catch (e) { decoder = new TextDecoder('utf-8'); }
+        const value = decoder.decode(payload.subarray(1)).replace(/\0/g, '').trim();
+        return id === 'TXXX' ? (value.split(/[:;]/).filter(Boolean).pop() || '') : value.slice(0, 180);
+      }
+      offset += 10 + size;
+    }
+    const fallback = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    const match = fallback.match(new RegExp(wantedId + '[\\x00-\\x20]*([^\\x00\\r\\n]{2,180})'));
+    return match ? match[1].replace(/\0/g, '').trim() : '';
+  }
+
+  function applyNowPlayingTrack(rawTitle, rawArtist = '', rawProgram = '') {
     const st = state.current;
-    const title = String(rawTitle || '').trim().slice(0, 140);
-    if (!st || !title) return;
-    if (state.nowPlayingForId === st.id && state.nowPlayingTrack === title) return;
+    if (!st) return;
+    const info = parseNowPlayingMetadata(rawTitle, rawArtist, rawProgram);
+    if (!info.title && !info.artist && !info.program) return;
+    if (state.nowPlayingForId === st.id && state.nowPlayingTrack === info.title &&
+        state.nowPlayingArtist === info.artist && state.nowPlayingProgram === info.program) return;
     state.nowPlayingForId = st.id;
-    state.nowPlayingTrack = title;
+    state.nowPlayingTrack = info.title;
+    state.nowPlayingArtist = info.artist;
+    state.nowPlayingProgram = info.program;
     paintTrackInfo();
     updateLiveMeta();
     updateMediaSession();
@@ -2031,8 +2085,16 @@
       });
       if (!res.ok) return;
       const body = await res.json().catch(() => null);
-      if (body && body.title && state.current && state.current.id === targetStationId && state.status === 'playing') {
-        applyNowPlayingTrack(body.title);
+      if (body && state.current && state.current.id === targetStationId && state.status === 'playing') {
+        if (body.title) applyNowPlayingTrack(body.title);
+        const stationInfo = {
+          genre: String(body.genre || '').trim().slice(0, 60),
+          description: String(body.description || '').trim().slice(0, 180)
+        };
+        if (stationInfo.genre || stationInfo.description) {
+          state.streamStationInfo = stationInfo;
+          paintStationDetails();
+        }
       }
     } catch (e) { /* track metadata optional */ }
   }
@@ -2058,11 +2120,15 @@
       ? tr('player.streamHlsBitrate', state.streamInfoParams)
       : (tech || (st ? tr(st.hls ? 'player.streamHls' : 'player.streamDirect') : ''));
     const elapsed = streaming && state.playStartedAt ? formatDuration(Date.now() - state.playStartedAt) : '';
-    const track = st && state.nowPlayingForId === st.id ? state.nowPlayingTrack : '';
-
+    const hasTrackInfo = st && state.nowPlayingForId === st.id;
+    const track = hasTrackInfo ? state.nowPlayingTrack : '';
+    const artist = hasTrackInfo ? state.nowPlayingArtist : '';
+    const program = hasTrackInfo ? state.nowPlayingProgram : '';
     if (el.playerMeta) {
       const parts = [];
-      if (track) parts.push(track);
+      const trackLabel = [artist, track].filter(Boolean).join(' — ');
+      if (trackLabel) parts.push(trackLabel);
+      if (program) parts.push(tr('nowPlaying.program') + ': ' + program);
       if (elapsed) parts.push(tr('player.live') + ' ' + elapsed);
       if (st && quality) parts.push(quality);
       el.playerMeta.textContent = parts.join(' · ');
@@ -2183,6 +2249,20 @@
     el.sheetSimilarList.replaceChildren(...items);
   }
 
+  function paintStationDetails() {
+    const st = state.current;
+    if (!st || !el.sheetMeta) return;
+    const dynamic = state.streamStationInfo || {};
+    const parts = [formatStationCountry(st), shown(st.language), shown(st.genre || dynamic.genre)];
+    const tech = formatStationTech(st);
+    if (tech) parts.push(tech);
+    el.sheetMeta.textContent = parts.filter(Boolean).join(' · ');
+    if (el.sheetDescription) {
+      el.sheetDescription.textContent = dynamic.description || '';
+      el.sheetDescription.classList.toggle('d-none', !dynamic.description);
+    }
+  }
+
   function paintPlayerStation() {
     const st = state.current;
     el.name.textContent = st ? st.name : tr('player.none');
@@ -2194,10 +2274,7 @@
       const sLogo = makeLogo(st, true);
       el.sheetLogo.replaceChildren(...sLogo.childNodes);
       if (st) {
-        const parts = [formatStationCountry(st), shown(st.language), shown(st.genre)];
-        const tech = formatStationTech(st);
-        if (tech) parts.push(tech);
-        el.sheetMeta.textContent = parts.join(' · ');
+        paintStationDetails();
         if (st.website) {
           el.sheetWebsite.href = st.website;
           el.sheetWebsite.classList.remove('d-none');
@@ -2206,6 +2283,10 @@
         }
       } else {
         el.sheetMeta.textContent = '';
+        if (el.sheetDescription) {
+          el.sheetDescription.textContent = '';
+          el.sheetDescription.classList.add('d-none');
+        }
         el.sheetWebsite.classList.add('d-none');
       }
       paintTrackInfo();
@@ -2512,10 +2593,12 @@
               if (token !== playToken || !data || !Array.isArray(data.samples)) return;
               try {
                 for (const sample of data.samples) {
-                  const text = new TextDecoder('utf-8', { fatal: false }).decode(sample.data || new Uint8Array(0));
-                  const tit = text.match(/TIT2[\x00-\x20]*([^\x00\r\n]{2,100})/);
-                  if (tit && tit[1]) {
-                    applyNowPlayingTrack(tit[1].trim());
+                  const bytes = sample.data instanceof Uint8Array ? sample.data : new Uint8Array(sample.data || 0);
+                  const title = readId3TextFrame(bytes, 'TIT2');
+                  const artist = readId3TextFrame(bytes, 'TPE1');
+                  const program = readId3TextFrame(bytes, 'TXXX');
+                  if (title || artist || program) {
+                    applyNowPlayingTrack(title, artist, program);
                     break;
                   }
                 }
@@ -2577,7 +2660,10 @@
     state.autoResumeOnOnline = false;
     state.reconnectAttempts = 0;
     state.nowPlayingTrack = '';
+    state.nowPlayingArtist = '';
+    state.nowPlayingProgram = '';
     state.nowPlayingForId = '';
+    state.streamStationInfo = null;
     releaseAudio();
     paintTrackInfo();
     setStatus(state.current ? 'ready' : 'idle');
@@ -2606,7 +2692,10 @@
     state.streamInfoKey = '';
     state.streamInfoParams = null;
     state.nowPlayingTrack = '';
+    state.nowPlayingArtist = '';
+    state.nowPlayingProgram = '';
     state.nowPlayingForId = '';
+    state.streamStationInfo = null;
     releaseAudio();
     state.current = st;
     store.set(KEYS.last, st.id);
