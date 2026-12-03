@@ -351,8 +351,8 @@
   }
 
   function annotate(st) {
-    const full = normalize(st.genre) + ' | ' + normalize(st.name);
     const genre = normalize(st.genre);
+    const full = genre + ' | ' + normalize(st.name);
     st.themeIds = st.themes
       ? THEMES.filter((t) => st.themes.includes(t.id)).map((t) => t.id)
       : THEMES.filter((t) => t.re.test(full)).map((t) => t.id);
