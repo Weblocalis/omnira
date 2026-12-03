@@ -2045,8 +2045,15 @@
         let decoder;
         try { decoder = new TextDecoder(payload[0] === 0 ? 'iso-8859-1' : payload[0] === 1 ? 'utf-16' : payload[0] === 2 ? 'utf-16be' : 'utf-8'); }
         catch (e) { decoder = new TextDecoder('utf-8'); }
-        const value = decoder.decode(payload.subarray(1)).replace(/\0/g, '').trim();
-        return id === 'TXXX' ? (value.split(/[:;]/).filter(Boolean).pop() || '') : value.slice(0, 180);
+        const decoded = decoder.decode(payload.subarray(1)).trim();
+        if (id === 'TXXX') {
+          const labeled = decoded.match(/^(?:program|programme|show|emission|émission|episode|dj)\s*[:=]\s*(.+)$/i);
+          if (labeled) return labeled[1].replace(/\0/g, '').trim().slice(0, 120);
+          const parts = decoded.split(/\0+/).filter(Boolean);
+          const label = parts.shift() || '';
+          return /program|show|emission|episode|dj/i.test(label) ? parts.join(' ').trim().slice(0, 120) : '';
+        }
+        return decoded.replace(/\0/g, '').trim().slice(0, 180);
       }
       offset += 10 + size;
     }
