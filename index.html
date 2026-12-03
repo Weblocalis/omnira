@@ -264,6 +264,17 @@
   <div id="recents-list" class="home-station-rail row g-2 row-cols-1 row-cols-md-3"></div>
 </section>
 
+<section id="home-local" class="home-section d-none" aria-labelledby="h-local">
+  <div class="section-head">
+    <div>
+      <h2 id="h-local" class="section-title mb-0"></h2>
+      <p class="small text-muted-ui mb-0" data-i18n="home.local.note">Live stations detected for your area.</p>
+    </div>
+    <button type="button" id="btn-home-local-more" class="btn btn-sm btn-link text-muted-ui text-decoration-none" data-i18n="home.local.all">Explore country</button>
+  </div>
+  <div id="local-list" class="home-station-rail row g-2 row-cols-1 row-cols-md-2 row-cols-xl-4"></div>
+</section>
+
 <section id="home-moment" class="home-section d-none" aria-labelledby="h-moment">
   <div class="section-head">
     <div>
@@ -522,6 +533,12 @@
                   title="Restart stream" aria-label="Restart stream" data-i18n-title="player.retry" data-i18n-aria-label="player.retry">
             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
           </button>
+          <button id="btn-failover" type="button" class="btn btn-outline-secondary btn-touch btn-failover d-none d-inline-flex align-items-center gap-1"
+                  title="Switch to a similar station" aria-label="Switch to a similar station"
+                  data-i18n-title="player.similarSkip" data-i18n-aria-label="player.similarSkip">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.5 4a.5.5 0 0 0-1 0v3.248L5.233 3.612C4.693 3.3 4 3.678 4 4.308v7.384c0 .63.692 1.01 1.233.697L11.5 8.753V12a.5.5 0 0 0 1 0V4z"/></svg>
+            <span class="d-none d-md-inline" data-i18n="player.similarSkipShort">Similar</span>
+          </button>
           <button id="btn-play" type="button" class="btn btn-accent btn-play" disabled aria-label="Play" data-i18n-aria-label="player.play">
             <i class="bi bi-play-fill" aria-hidden="true"></i>
           </button>
@@ -593,6 +610,17 @@
           <div id="sheet-logo" class="logo sheet-artwork" aria-hidden="true"><i class="bi bi-broadcast"></i></div>
           <h3 id="sheet-name" class="h4 mb-1 text-center text-wrap-balance"></h3>
           <p id="sheet-meta" class="small text-muted-ui mb-2 text-center"></p>
+          <div id="sheet-track-box" class="sheet-track-box mb-2 d-none">
+            <div class="sheet-track-main">
+              <i class="bi bi-music-note-beamed text-accent flex-shrink-0" aria-hidden="true"></i>
+              <span id="sheet-track" class="sheet-track-title"></span>
+            </div>
+            <a id="sheet-track-search" href="#" target="_blank" rel="noopener noreferrer"
+               class="btn btn-sm btn-outline-secondary sheet-track-btn d-inline-flex align-items-center gap-1">
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <span data-i18n="nowPlaying.searchTrack">Search track</span>
+            </a>
+          </div>
           <div class="sheet-live-line small">
             <span id="sheet-dot" class="status-dot status-idle" aria-hidden="true"></span>
             <span id="sheet-status"></span>
@@ -668,6 +696,13 @@
               <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
               <span data-i18n="station.website">Official website</span>
             </a>
+          </div>
+          <div id="sheet-similar-block" class="sheet-block mt-3 d-none">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <span class="fw-semibold small" data-i18n="nowPlaying.similarTitle">Similar stations</span>
+              <button type="button" id="sheet-similar-play" class="btn btn-sm btn-link text-accent text-decoration-none p-0" data-i18n="nowPlaying.similarSwitch">Switch</button>
+            </div>
+            <div id="sheet-similar-list" class="sheet-similar-list"></div>
           </div>
           <p class="small text-muted-ui mt-3 mb-0 d-none d-lg-block text-center" data-i18n="nowPlaying.shortcuts">Shortcuts: Space play/pause · ←/→ switch station · ↑/↓ volume · M mute · F favorite · / search</p>
         </div>
@@ -745,6 +780,30 @@
         <div id="language-options" class="d-grid gap-2" role="group" aria-label="Interface language" data-i18n-aria-label="settings.language.aria"></div>
         <p id="language-hint" class="small text-muted-ui mt-2 mb-0" aria-live="polite"></p>
         <p class="small text-muted-ui mb-0" data-i18n="settings.language.note">This does not change the language of the stations: names and catalog details stay as they are.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="h6" data-i18n="settings.playback.title">Playback &amp; Data</legend>
+        <div class="d-grid gap-2">
+          <label class="setting-toggle-row" for="setting-auto-failover">
+            <span class="min-w-0">
+              <span class="d-block fw-semibold small" data-i18n="settings.playback.failoverTitle">Auto-failover</span>
+              <span class="d-block small text-muted-ui" data-i18n="settings.playback.failoverDesc">Switch to a similar working station if a stream fails or times out.</span>
+            </span>
+            <span class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="setting-auto-failover" checked>
+            </span>
+          </label>
+          <label class="setting-toggle-row" for="setting-data-saver">
+            <span class="min-w-0">
+              <span class="d-block fw-semibold small" data-i18n="settings.playback.dataSaverTitle">Data Saver mode</span>
+              <span class="d-block small text-muted-ui" data-i18n="settings.playback.dataSaverDesc">Prefer lower-bitrate streams (up to 96 kbps) when browsing.</span>
+            </span>
+            <span class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="setting-data-saver">
+            </span>
+          </label>
+        </div>
       </fieldset>
 
       <fieldset>

@@ -20,15 +20,20 @@
     weatherLoc: 'radio.weatherLocation',
     weatherCache: 'radio.weatherCache',
     adConsent: 'radio.adConsent',
-    sort: 'radio.sort'
+    sort: 'radio.sort',
+    autoFailover: 'radio.autoFailover',
+    dataSaver: 'radio.dataSaver',
+    worldLastCache: 'radio.worldLastCache'
   };
   const WEATHER_CACHE_TTL_MS = 20 * 60 * 1000;
   const WORLD_COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
   const WORLD_STATS_TTL_MS = 60 * 60 * 1000;
   const WORLD_PAGE_SIZE = 36;
-  const CONNECT_TIMEOUT_MS = 14000;
-  const RECONNECT_DELAYS_MS = [1200, 2500, 5000, 9000];
+  const CONNECT_TIMEOUT_MS = 10000;
+  const RECONNECT_DELAYS_MS = [1000, 2200, 4500];
   const STALL_THRESHOLD_MS = 12000;
+  const NOW_PLAYING_POLL_MS = 25000;
+  const MAX_AUTO_FAILOVERS = 2;
   const ALL = '';
   const UNSPECIFIED = '__unspecified__';
   const HISTORY_MAX = 12;
@@ -192,6 +197,7 @@
     byId: new Map(),
     customStations: [],
     worldSaved: [],
+    worldLastCache: [],
     worldCountries: [],
     worldStats: null,
     worldResults: [],
@@ -202,6 +208,8 @@
     favorites: new Set(),
     filters: { query: '', country: ALL, language: ALL, genre: ALL, theme: '', family: '' },
     sort: 'popular',
+    autoFailover: true,
+    dataSaver: false,
     view: 'home',
     history: [],
     langLabels: new Map(),
@@ -216,10 +224,14 @@
     volume: 80,
     muted: false,
     reconnectAttempts: 0,
+    consecutiveFailovers: 0,
+    failoverIds: new Set(),
     autoResumeOnOnline: false,
     playStartedAt: 0,
     streamInfoKey: '',
     streamInfoParams: null,
+    nowPlayingTrack: '',
+    nowPlayingForId: '',
     sleepEndsAt: 0,
     sleepMinutes: 0,
     spotlightStation: null,
@@ -228,7 +240,8 @@
     weatherLoc: null,
     weatherData: null,
     weatherStatus: 'idle',
-    weatherErrorKey: ''
+    weatherErrorKey: '',
+    localCountryCode: ''
   };
 
   const audio = new Audio();
@@ -237,6 +250,8 @@
   let connectTimer = null;
   let reconnectTimer = null;
   let stallTimer = null;
+  let nowPlayingTimer = null;
+  let nowPlayingAbort = null;
   let lastAudioTime = -1;
   let stallElapsedMs = 0;
   let fadeRaf = null;
@@ -245,6 +260,9 @@
   let toastTimer = null;
   let worldDebounceTimer = null;
   let worldRequestId = 0;
+  let catalogVisitId = 0;
+  let catalogRenderSignature = '';
+  const catalogRenderedIds = new Set();
   let hls = null;
   let hlsLoader = null;
   const HLS_SCRIPT = 'assets/vendor/hls.js-1.7.3/hls.light.min.js';
@@ -273,6 +291,7 @@
     btnCatalogRandom: $('btn-catalog-random'),
     homeEmpty: $('home-empty'), clearHistory: $('btn-clear-history'),
     homeFavoritesList: $('home-favorites-list'), recents: $('recents-list'),
+    localTitle: $('h-local'), btnHomeLocalMore: $('btn-home-local-more'), localList: $('local-list'),
     momentTitle: $('h-moment'), momentList: $('moment-list'),
     picks: $('picks-list'), homeExplorer: $('home-explorer'), explorerTabs: $('explorer-tabs'),
     tabThemes: $('tab-themes'), tabGenres: $('tab-genres'), tabCountries: $('tab-countries'), tabLanguages: $('tab-languages'),
@@ -282,20 +301,23 @@
     btnToggleGenres: $('btn-toggle-genres'), btnToggleCountries: $('btn-toggle-countries'), btnToggleLanguages: $('btn-toggle-languages'),
     themeInputs: [...document.querySelectorAll('input[name="theme"]')], themeHint: $('theme-hint'),
     langFieldset: $('language-settings'), langOptions: $('language-options'), langHint: $('language-hint'),
+    settingAutoFailover: $('setting-auto-failover'), settingDataSaver: $('setting-data-saver'),
     player: $('player'), playerOpen: $('player-open'), logo: $('player-logo'), name: $('player-name'),
     dot: $('status-dot'), statusText: $('status-text'), playerMeta: $('player-meta'), eq: $('player-eq'),
-    play: $('btn-play'), prev: $('btn-prev'), next: $('btn-next'), retry: $('btn-retry'),
+    play: $('btn-play'), prev: $('btn-prev'), next: $('btn-next'), retry: $('btn-retry'), btnFailover: $('btn-failover'),
     playerFav: $('btn-player-fav'), btnSleep: $('btn-sleep'), sleepBadge: $('sleep-badge'),
     expandPlayer: $('btn-expand-player'),
     mute: $('btn-mute'), volume: $('volume'), volumeValue: $('volume-value'),
     sheetMute: $('sheet-mute'), sheetVolume: $('sheet-volume'), sheetVolumeValue: $('sheet-volume-value'),
     sheet: $('now-playing-sheet'), sheetLogo: $('sheet-logo'), sheetName: $('sheet-name'),
-    sheetMeta: $('sheet-meta'), sheetDot: $('sheet-dot'), sheetStatus: $('sheet-status'),
+    sheetMeta: $('sheet-meta'), sheetTrackBox: $('sheet-track-box'), sheetTrack: $('sheet-track'), sheetTrackSearch: $('sheet-track-search'),
+    sheetDot: $('sheet-dot'), sheetStatus: $('sheet-status'),
     sheetTimer: $('sheet-timer'), sheetQuality: $('sheet-quality'), sheetEq: $('sheet-eq'),
     sheetRandom: $('sheet-random'), sheetPrev: $('sheet-prev'), sheetPlay: $('sheet-play'),
     sheetNext: $('sheet-next'), sheetFav: $('sheet-fav'),
     sheetSleepRemaining: $('sheet-sleep-remaining'), sleepOptions: $('sleep-options'),
     sheetShare: $('sheet-share'), sheetLocate: $('sheet-locate'), sheetWebsite: $('sheet-website'),
+    sheetSimilarBlock: $('sheet-similar-block'), sheetSimilarPlay: $('sheet-similar-play'), sheetSimilarList: $('sheet-similar-list'),
     customModal: $('custom-station-modal'), customError: $('custom-form-error'),
     customName: $('custom-name'), customUrl: $('custom-url'),
     customCountry: $('custom-country'), customGenre: $('custom-genre'),
@@ -476,6 +498,16 @@
     return box;
   }
 
+  function formatStationTech(st) {
+    if (!st) return '';
+    const codec = st.codec && st.codec !== 'UNKNOWN' ? st.codec : '';
+    const kbps = st.bitrate > 0 ? st.bitrate + ' kbps' : '';
+    if (codec && kbps) return codec + ' ' + kbps;
+    if (kbps) return kbps;
+    if (codec) return codec;
+    return st.hls ? 'HLS' : '';
+  }
+
   function createCard(st) {
     const col = document.createElement('div');
     col.className = 'col';
@@ -496,12 +528,11 @@
     name.className = 'station-name text-truncate';
     name.textContent = st.name;
     const meta = document.createElement('div');
-    meta.className = 'station-meta text-truncate';
-    const countryShown = formatStationCountry(st);
-    const genreLabel = st.genre !== UNSPECIFIED
-      ? st.genre
-      : (st.world && st.bitrate > 0 ? st.bitrate + ' kbps' : tr('data.unspecified'));
-    meta.textContent = [countryShown, shown(st.language), genreLabel].join(' · ');
+    meta.className = 'station-meta text-truncate tabular-nums';
+    const metaParts = [formatStationCountry(st), shown(st.language), shown(st.genre)];
+    const tech = formatStationTech(st);
+    if (tech) metaParts.push(tech);
+    meta.textContent = metaParts.join(' · ');
     if (st.custom) {
       const cBadge = document.createElement('span');
       cBadge.className = 'badge-custom';
@@ -641,6 +672,7 @@
     });
 
     registerWorldStationsInMap(state.worldSaved);
+    registerWorldStationsInMap(state.worldLastCache);
     registerWorldStationsInMap(state.worldResults);
     fillFilterSelects();
   }
@@ -725,7 +757,13 @@
     const favBoost = state.favorites.has(st.id) ? 120 : 0;
     const histIdx = state.history.indexOf(st.id);
     const histBoost = histIdx !== -1 ? Math.max(10, 80 - histIdx * 6) : 0;
-    return (st.popularityScore || 0) + favBoost + histBoost;
+    let dataSaverDelta = 0;
+    if (state.dataSaver && st.bitrate > 0) {
+      if (st.bitrate <= 64) dataSaverDelta = 180;
+      else if (st.bitrate <= 96) dataSaverDelta = 120;
+      else if (st.bitrate > 128) dataSaverDelta = -120;
+    }
+    return (st.popularityScore || 0) + favBoost + histBoost + dataSaverDelta;
   }
 
   function compareStations(a, b) {
@@ -739,18 +777,21 @@
     return a.name.localeCompare(b.name, loc());
   }
 
-  function filteredStations() {
+  function matchesFilters(st) {
     const f = state.filters;
     const q = normalize(f.query);
-    return state.stations
-      .filter((s) =>
-        matchesSearch(s, q) &&
-        matchesCountryFilter(s, f.country) &&
-        (f.language === ALL || s.langs.includes(f.language)) &&
-        (f.genre === ALL || s.looseGenre === f.genre) &&
-        (!f.theme || s.themeIds.includes(f.theme)) &&
-        (!f.family || s.families.includes(f.family)))
-      .sort(compareStations);
+    return (
+      matchesSearch(st, q) &&
+      matchesCountryFilter(st, f.country) &&
+      (f.language === ALL || st.langs.includes(f.language)) &&
+      (f.genre === ALL || st.looseGenre === f.genre) &&
+      (!f.theme || st.themeIds.includes(f.theme)) &&
+      (!f.family || st.families.includes(f.family))
+    );
+  }
+
+  function filteredStations() {
+    return state.stations.filter(matchesFilters).sort(compareStations);
   }
 
   function customFilteredStations(matched) {
@@ -768,10 +809,16 @@
     const matched = filteredStations();
     const customItems = customFilteredStations(matched);
     const worldItems = dedupedWorldResults(customItems);
-    const fallbackItems = (state.worldError && worldItems.length === 0)
-      ? matched.filter((s) => !s.custom)
-      : [];
-    return customItems.concat(worldItems, fallbackItems);
+    if (state.worldError && worldItems.length === 0) {
+      const seenIds = new Set(customItems.map((s) => s.id));
+      const cachedOffline = state.worldLastCache
+        .map((r) => state.byId.get(r.id) || normalizeStation(r))
+        .filter((s) => s && !seenIds.has(s.id) && matchesFilters(s));
+      cachedOffline.forEach((s) => seenIds.add(s.id));
+      const builtinFallback = matched.filter((s) => !s.custom && !seenIds.has(s.id));
+      return customItems.concat(cachedOffline.sort(compareStations), builtinFallback);
+    }
+    return customItems.concat(worldItems);
   }
 
   function favoriteStations(q) {
@@ -909,6 +956,7 @@
     sp.set('limit', String(WORLD_PAGE_SIZE));
     sp.set('offset', String(offset || 0));
     sp.set('sort', state.sort || 'popular');
+    if (state.dataSaver) sp.set('datasaver', '1');
     const q = f.query.trim();
     if (q) sp.set('q', q);
     if (f.country && f.country !== ALL && f.country !== UNSPECIFIED && f.country !== 'International') {
@@ -973,10 +1021,29 @@
     const q = normalize(state.filters.query);
     const items = inFav ? favoriteStations(q) : catalogItems();
 
+    const nextSignature = [
+      catalogVisitId,
+      state.view,
+      state.sort,
+      state.dataSaver ? 1 : 0,
+      inFav ? q : state.worldQueryKey,
+      (!inFav && state.worldError) ? 'err' : ''
+    ].join('|');
+    if (nextSignature !== catalogRenderSignature) {
+      catalogRenderSignature = nextSignature;
+      catalogRenderedIds.clear();
+    }
+
     const frag = document.createDocumentFragment();
+    let enterIndex = 0;
     items.forEach((st) => {
       const col = createCard(st);
       paintFavoriteButton(col.querySelector('.btn-fav'), st);
+      if (!catalogRenderedIds.has(st.id)) {
+        catalogRenderedIds.add(st.id);
+        col.classList.add('station-col-enter', 'enter-d-' + Math.min(enterIndex, 11));
+        enterIndex++;
+      }
       frag.appendChild(col);
     });
     el.list.replaceChildren(frag);
@@ -1052,6 +1119,10 @@
       state.worldHasMore = !!body.hasMore;
       state.worldLoading = false;
       state.worldError = false;
+      if (!append && incoming.length > 0 && !hasActiveCatalogFilters()) {
+        state.worldLastCache = incoming.slice(0, 36);
+        store.set(KEYS.worldLastCache, state.worldLastCache);
+      }
       paintCatalogStations();
     } catch (e) {
       if (requestId !== worldRequestId) return;
@@ -1242,6 +1313,60 @@
     }
 
     paintHeroResume();
+  }
+
+  const TIMEZONE_TO_COUNTRY = {
+    'Europe/Paris': 'FR', 'Europe/London': 'GB', 'Europe/Berlin': 'DE',
+    'Europe/Madrid': 'ES', 'Europe/Rome': 'IT', 'Europe/Brussels': 'BE',
+    'Europe/Zurich': 'CH', 'Europe/Amsterdam': 'NL', 'Europe/Lisbon': 'PT',
+    'Europe/Vienna': 'AT', 'Europe/Stockholm': 'SE', 'Europe/Oslo': 'NO',
+    'Europe/Copenhagen': 'DK', 'Europe/Helsinki': 'FI', 'Europe/Warsaw': 'PL',
+    'Europe/Prague': 'CZ', 'Europe/Athens': 'GR', 'Europe/Istanbul': 'TR',
+    'Europe/Dublin': 'IE', 'Africa/Casablanca': 'MA', 'Africa/Tunis': 'TN',
+    'Africa/Algiers': 'DZ', 'Africa/Cairo': 'EG', 'Africa/Johannesburg': 'ZA',
+    'America/New_York': 'US', 'America/Chicago': 'US', 'America/Denver': 'US',
+    'America/Los_Angeles': 'US', 'America/Toronto': 'CA', 'America/Montreal': 'CA',
+    'America/Vancouver': 'CA', 'America/Mexico_City': 'MX', 'America/Sao_Paulo': 'BR',
+    'America/Argentina/Buenos_Aires': 'AR', 'Asia/Tokyo': 'JP', 'Asia/Seoul': 'KR',
+    'Asia/Singapore': 'SG', 'Asia/Dubai': 'AE', 'Australia/Sydney': 'AU',
+    'Australia/Melbourne': 'AU', 'Pacific/Auckland': 'NZ'
+  };
+
+  function detectLocalCountryCode() {
+    if (state.weatherData && /^[A-Z]{2}$/.test(state.weatherData.countryCode || '')) {
+      return state.weatherData.countryCode;
+    }
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      if (tz && TIMEZONE_TO_COUNTRY[tz]) return TIMEZONE_TO_COUNTRY[tz];
+    } catch (e) { /* Intl unavailable */ }
+    const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+    for (const tag of langs) {
+      const m = String(tag || '').match(/[-_]([A-Za-z]{2})\b/);
+      if (m) return m[1].toUpperCase();
+    }
+    return '';
+  }
+
+  function renderHomeLocal() {
+    if (!el.localList) return;
+    const code = state.localCountryCode || detectLocalCountryCode();
+    state.localCountryCode = code;
+    if (!code) {
+      fillSection(el.localList, []);
+      return;
+    }
+    const pool = [...state.byId.values()]
+      .filter((s) => matchesCountryFilter(s, code) && !s.insecure)
+      .sort(compareStations);
+    if (!pool.length) {
+      fillSection(el.localList, []);
+      return;
+    }
+    if (el.localTitle) {
+      el.localTitle.textContent = tr('home.local.title', { country: displayCountry(code) });
+    }
+    stationCards(pool.slice(0, 4), el.localList);
   }
 
   function renderHomeFavorites() {
@@ -1542,6 +1667,10 @@
       state.weatherData = body;
       state.weatherStatus = 'ready';
       state.weatherErrorKey = '';
+      if (body.countryCode && /^[A-Z]{2}$/.test(body.countryCode)) {
+        state.localCountryCode = body.countryCode;
+        if (state.view === 'home') renderHomeLocal();
+      }
       store.set(KEYS.weatherCache, { key: cacheKey, ts: Date.now(), data: body });
       paintWeather();
     } catch (e) {
@@ -1624,7 +1753,7 @@
       el.homeEmpty.textContent = tr('empty.catalog');
       el.homeHero.classList.add('d-none');
       if (el.homeExplorer) el.homeExplorer.classList.add('d-none');
-      [el.homeFavoritesList, el.recents, el.momentList, el.picks, el.themes, el.genres, el.countries, el.languages]
+      [el.homeFavoritesList, el.recents, el.localList, el.momentList, el.picks, el.themes, el.genres, el.countries, el.languages]
         .filter(Boolean).forEach((l) => fillSection(l, []));
       [el.btnToggleGenres, el.btnToggleCountries, el.btnToggleLanguages]
         .filter(Boolean).forEach((b) => b.classList.add('d-none'));
@@ -1633,6 +1762,7 @@
     renderHero();
     renderHomeFavorites();
     renderRecents();
+    renderHomeLocal();
     renderMoment();
     renderPicks();
     renderCategories();
@@ -1686,7 +1816,11 @@
   }
 
   function applyView(view, scrollTop) {
+    const prevView = state.view;
     state.view = view;
+    if ((view === 'radios' || view === 'favorites') && prevView !== view) {
+      catalogVisitId++;
+    }
     const home = view === 'home';
     el.homeView.classList.toggle('d-none', !home);
     el.catalogView.classList.toggle('d-none', home);
@@ -1750,28 +1884,90 @@
     });
   }
 
+  /* ---------- Similar Stations & Auto-Failover ---------- */
+  function findSimilarStations(st, count = 3, excludeIds = null) {
+    if (!st) return [];
+    const seenUrls = new Set([st.streamUrl.replace(/\/$/, '')]);
+    const stFamilies = new Set(st.families || []);
+    const stThemes = new Set(st.themeIds || []);
+    const stLangs = new Set(st.langs || []);
+    const stCode = st.countryCode || countryCodeFor(st.country);
+    const scored = [];
+
+    for (const candidate of state.byId.values()) {
+      if (!candidate || candidate.id === st.id || candidate.insecure) continue;
+      if (excludeIds && excludeIds.has(candidate.id)) continue;
+      const cleanUrl = candidate.streamUrl.replace(/\/$/, '');
+      if (seenUrls.has(cleanUrl)) continue;
+      seenUrls.add(cleanUrl);
+
+      let score = 0;
+      (candidate.families || []).forEach((f) => { if (stFamilies.has(f)) score += 45; });
+      (candidate.themeIds || []).forEach((t) => { if (stThemes.has(t)) score += 22; });
+      (candidate.langs || []).forEach((l) => { if (stLangs.has(l)) score += 12; });
+      const candCode = candidate.countryCode || countryCodeFor(candidate.country);
+      if (stCode && candCode && stCode === candCode) score += 20;
+      else if (st.country !== UNSPECIFIED && candidate.country === st.country) score += 16;
+      if (st.looseGenre && st.looseGenre !== UNSPECIFIED && candidate.looseGenre === st.looseGenre) score += 18;
+      if (state.dataSaver && candidate.bitrate > 0) {
+        if (candidate.bitrate <= 96) score += 30;
+        else if (candidate.bitrate > 128) score -= 20;
+      }
+      score += Math.min(25, Math.log10(1 + (candidate.votes || 0)) * 8) + (candidate.logoUrl ? 4 : 0);
+      scored.push({ s: candidate, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score || b.s.popularityScore - a.s.popularityScore || a.s.name.localeCompare(b.s.name, loc()));
+    return scored.slice(0, count).map((x) => x.s);
+  }
+
+  function triggerSimilarFailover(isAutomatic) {
+    const st = state.current;
+    if (!st) return false;
+    state.failoverIds.add(st.id);
+    const alt = findSimilarStations(st, 1, state.failoverIds)[0] || findSimilarStations(st, 1)[0];
+    if (!alt) return false;
+    if (isAutomatic) state.consecutiveFailovers++;
+    selectStation(alt.id, true, { preserveFailoverCount: isAutomatic });
+    showToast(tr('player.failoverSwitched', { name: alt.name }));
+    return true;
+  }
+
+  function handleTerminalError(key, params, allowFailover = true) {
+    if (allowFailover && state.autoFailover && state.consecutiveFailovers < MAX_AUTO_FAILOVERS && triggerSimilarFailover(true)) {
+      return;
+    }
+    state.wantPlay = false;
+    releaseAudio();
+    setStatus('error', key, params);
+  }
+
   /* ---------- Media Session ---------- */
   const hasMediaSession = 'mediaSession' in navigator && typeof window.MediaMetadata === 'function';
-  let mediaSessionStation = null;
+  let mediaSessionSignature = '';
 
   function updateMediaSession() {
     if (!hasMediaSession) return;
     try {
       const st = state.current;
-      if (st && mediaSessionStation !== st.id) {
+      const track = st && state.nowPlayingForId === st.id ? state.nowPlayingTrack : '';
+      const nextSig = st ? `${st.id}|${track}` : '';
+      if (st && mediaSessionSignature !== nextSig) {
         const artwork = st.logoUrl
           ? [{ src: st.logoUrl }]
           : [{ src: new URL('assets/icons/icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }];
         navigator.mediaSession.metadata = new MediaMetadata({
-          title: st.name,
-          artist: st.country !== UNSPECIFIED ? st.country + ' · ' + tr('app.name') : tr('app.name'),
+          title: track || st.name,
+          artist: track
+            ? st.name + (st.country !== UNSPECIFIED ? ' · ' + displayCountry(st.countryCode || st.country, st.country) : '')
+            : (st.country !== UNSPECIFIED ? displayCountry(st.countryCode || st.country, st.country) + ' · ' + tr('app.name') : tr('app.name')),
           album: st.genre !== UNSPECIFIED ? st.genre : undefined,
           artwork
         });
-        mediaSessionStation = st.id;
+        mediaSessionSignature = nextSig;
       } else if (!st) {
         navigator.mediaSession.metadata = null;
-        mediaSessionStation = null;
+        mediaSessionSignature = '';
       }
       navigator.mediaSession.playbackState = state.wantPlay ? 'playing' : (st ? 'paused' : 'none');
     } catch (e) { /* Media Session indisponible */ }
@@ -1787,15 +1983,86 @@
     handle('nexttrack', () => { stepStation(1); });
   }
 
+  /* ---------- ICY / Now Playing Track Recognition ---------- */
+  function stopNowPlayingPoll() {
+    if (nowPlayingTimer) { clearTimeout(nowPlayingTimer); nowPlayingTimer = null; }
+    if (nowPlayingAbort) { try { nowPlayingAbort.abort(); } catch (e) { /* ignored */ } nowPlayingAbort = null; }
+  }
+
+  function paintTrackInfo() {
+    const st = state.current;
+    const track = st && state.nowPlayingForId === st.id ? state.nowPlayingTrack : '';
+    if (el.sheetTrackBox && el.sheetTrack && el.sheetTrackSearch) {
+      if (track) {
+        el.sheetTrack.textContent = track;
+        el.sheetTrackSearch.href = 'https://www.google.com/search?q=' + encodeURIComponent(track);
+        el.sheetTrackBox.classList.remove('d-none');
+      } else {
+        el.sheetTrack.textContent = '';
+        el.sheetTrackSearch.href = '#';
+        el.sheetTrackBox.classList.add('d-none');
+      }
+    }
+  }
+
+  function applyNowPlayingTrack(rawTitle) {
+    const st = state.current;
+    const title = String(rawTitle || '').trim().slice(0, 140);
+    if (!st || !title) return;
+    if (state.nowPlayingForId === st.id && state.nowPlayingTrack === title) return;
+    state.nowPlayingForId = st.id;
+    state.nowPlayingTrack = title;
+    paintTrackInfo();
+    updateLiveMeta();
+    updateMediaSession();
+  }
+
+  async function pollNowPlayingOnce() {
+    const st = state.current;
+    if (!st || state.status !== 'playing' || st.hls || st.insecure) return;
+    if (document.visibilityState === 'hidden') return;
+    if (nowPlayingAbort) { try { nowPlayingAbort.abort(); } catch (e) { /* ignored */ } }
+    nowPlayingAbort = new AbortController();
+    const targetStationId = st.id;
+    try {
+      const res = await fetch('/api/now-playing?url=' + encodeURIComponent(st.streamUrl), {
+        headers: { Accept: 'application/json' },
+        signal: nowPlayingAbort.signal
+      });
+      if (!res.ok) return;
+      const body = await res.json().catch(() => null);
+      if (body && body.title && state.current && state.current.id === targetStationId && state.status === 'playing') {
+        applyNowPlayingTrack(body.title);
+      }
+    } catch (e) { /* track metadata optional */ }
+  }
+
+  function scheduleNowPlayingPoll(delayMs = 1400) {
+    stopNowPlayingPoll();
+    const st = state.current;
+    if (!st || st.hls || st.insecure || state.status !== 'playing') return;
+    nowPlayingTimer = setTimeout(async () => {
+      await pollNowPlayingOnce();
+      if (state.current && state.status === 'playing' && !state.current.hls) {
+        scheduleNowPlayingPoll(NOW_PLAYING_POLL_MS);
+      }
+    }, delayMs);
+  }
+
   /* ---------- Métadonnées temps réel (durée + qualité de flux) ---------- */
   function updateLiveMeta() {
     const st = state.current;
     const streaming = state.status === 'playing';
-    const quality = state.streamInfoKey ? tr(state.streamInfoKey, state.streamInfoParams) : (st ? tr(st.hls ? 'player.streamHls' : 'player.streamDirect') : '');
+    const tech = formatStationTech(st);
+    const quality = (state.streamInfoParams && state.streamInfoParams.kbps)
+      ? tr('player.streamHlsBitrate', state.streamInfoParams)
+      : (tech || (st ? tr(st.hls ? 'player.streamHls' : 'player.streamDirect') : ''));
     const elapsed = streaming && state.playStartedAt ? formatDuration(Date.now() - state.playStartedAt) : '';
+    const track = st && state.nowPlayingForId === st.id ? state.nowPlayingTrack : '';
 
     if (el.playerMeta) {
       const parts = [];
+      if (track) parts.push(track);
       if (elapsed) parts.push(tr('player.live') + ' ' + elapsed);
       if (st && quality) parts.push(quality);
       el.playerMeta.textContent = parts.join(' · ');
@@ -1864,6 +2131,10 @@
     el.sheetPrev.disabled = !canZap;
     el.sheetNext.disabled = !canZap;
     el.retry.classList.toggle('d-none', !hasStation || kind === 'idle' || kind === 'ready');
+    if (el.btnFailover) {
+      const showFailover = kind === 'error' && hasStation && findSimilarStations(state.current, 1).length > 0;
+      el.btnFailover.classList.toggle('d-none', !showFailover);
+    }
 
     if (streaming) {
       if (!state.playStartedAt) state.playStartedAt = Date.now();
@@ -1871,6 +2142,7 @@
     } else if (!state.wantPlay) {
       state.playStartedAt = 0;
       stopLiveTick();
+      stopNowPlayingPoll();
     }
 
     updateLiveMeta();
@@ -1880,6 +2152,37 @@
       paintSpotlightState();
       paintHeroResume();
     }
+  }
+
+  function paintSheetSimilar(st) {
+    if (!el.sheetSimilarBlock || !el.sheetSimilarList) return;
+    const similar = st ? findSimilarStations(st, 3) : [];
+    el.sheetSimilarBlock.classList.toggle('d-none', similar.length === 0);
+    if (!similar.length) {
+      el.sheetSimilarList.replaceChildren();
+      return;
+    }
+    const items = similar.map((s) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-similar-item';
+      btn.dataset.similarId = s.id;
+      const txt = document.createElement('div');
+      txt.className = 'min-w-0 flex-grow-1';
+      const n = document.createElement('div');
+      n.className = 'fw-semibold small text-truncate';
+      n.textContent = s.name;
+      const m = document.createElement('div');
+      m.className = 'small text-muted-ui text-truncate tabular-nums';
+      const parts = [formatStationCountry(s), shown(s.genre)];
+      const tech = formatStationTech(s);
+      if (tech) parts.push(tech);
+      m.textContent = parts.join(' · ');
+      txt.append(n, m);
+      btn.append(makeLogo(s, false), txt);
+      return btn;
+    });
+    el.sheetSimilarList.replaceChildren(...items);
   }
 
   function paintPlayerStation() {
@@ -1893,7 +2196,10 @@
       const sLogo = makeLogo(st, true);
       el.sheetLogo.replaceChildren(...sLogo.childNodes);
       if (st) {
-        el.sheetMeta.textContent = [formatStationCountry(st), shown(st.language), shown(st.genre)].join(' · ');
+        const parts = [formatStationCountry(st), shown(st.language), shown(st.genre)];
+        const tech = formatStationTech(st);
+        if (tech) parts.push(tech);
+        el.sheetMeta.textContent = parts.join(' · ');
         if (st.website) {
           el.sheetWebsite.href = st.website;
           el.sheetWebsite.classList.remove('d-none');
@@ -1904,6 +2210,8 @@
         el.sheetMeta.textContent = '';
         el.sheetWebsite.classList.add('d-none');
       }
+      paintTrackInfo();
+      paintSheetSimilar(st);
     }
     paintPlayerFav();
   }
@@ -2056,9 +2364,7 @@
     connectTimer = setTimeout(() => {
       if (state.wantPlay && (state.status === 'connecting' || state.status === 'buffering')) {
         if (!scheduleReconnect('error.timeout')) {
-          state.wantPlay = false;
-          releaseAudio();
-          setStatus('error', 'error.timeout');
+          handleTerminalError('error.timeout', null, true);
         }
       }
     }, CONNECT_TIMEOUT_MS);
@@ -2069,6 +2375,7 @@
     clearConnectTimer();
     clearReconnectTimer();
     stopStallWatchdog();
+    stopNowPlayingPoll();
     state.interrupted = false;
     playToken++;
     if (hls) { try { hls.destroy(); } catch (e) { /* already detached */ } hls = null; }
@@ -2135,9 +2442,7 @@
   function playbackFailed(token, key) {
     if (token !== playToken) return;
     if (scheduleReconnect(key)) return;
-    state.wantPlay = false;
-    releaseAudio();
-    setStatus('error', key, insecureParams());
+    handleTerminalError(key, insecureParams(), true);
   }
 
   async function resolvePlaylistUrl(url) {
@@ -2204,6 +2509,21 @@
               updateLiveMeta();
             }
           });
+          if (Hls.Events.FRAG_PARSING_METADATA) {
+            hls.on(Hls.Events.FRAG_PARSING_METADATA, (event, data) => {
+              if (token !== playToken || !data || !Array.isArray(data.samples)) return;
+              try {
+                for (const sample of data.samples) {
+                  const text = new TextDecoder('utf-8', { fatal: false }).decode(sample.data || new Uint8Array(0));
+                  const tit = text.match(/TIT2[\x00-\x20]*([^\x00\r\n]{2,100})/);
+                  if (tit && tit[1]) {
+                    applyNowPlayingTrack(tit[1].trim());
+                    break;
+                  }
+                }
+              } catch (e) { /* ignore unreadable ID3 frame */ }
+            });
+          }
           hls.on(Hls.Events.ERROR, (event, data) => {
             if (token !== playToken || !data || !data.fatal) return;
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR && hlsNetRetries < 2) {
@@ -2246,7 +2566,7 @@
         if (err && err.name === 'NotAllowedError') {
           setStatus('error', 'error.blocked');
         } else if (err && err.name === 'NotSupportedError') {
-          setStatus('error', errorKey(4), insecureParams());
+          handleTerminalError(errorKey(4), insecureParams(), true);
         } else {
           playbackFailed(token, errorKey(0));
         }
@@ -2258,7 +2578,10 @@
     state.wantPlay = false;
     state.autoResumeOnOnline = false;
     state.reconnectAttempts = 0;
+    state.nowPlayingTrack = '';
+    state.nowPlayingForId = '';
     releaseAudio();
+    paintTrackInfo();
     setStatus(state.current ? 'ready' : 'idle');
   }
 
@@ -2267,10 +2590,14 @@
     if (state.wantPlay) stopPlayback(); else startPlayback();
   }
 
-  function selectStation(id, autoplay) {
+  function selectStation(id, autoplay, opts) {
     const st = state.byId.get(id);
     if (!st) return;
     if (st.world) rememberWorldStation(st);
+    if (!opts || !opts.preserveFailoverCount) {
+      state.consecutiveFailovers = 0;
+      state.failoverIds.clear();
+    }
     if (state.current && state.current.id === st.id) {
       if (autoplay) togglePlay();
       return;
@@ -2280,6 +2607,8 @@
     state.playStartedAt = 0;
     state.streamInfoKey = '';
     state.streamInfoParams = null;
+    state.nowPlayingTrack = '';
+    state.nowPlayingForId = '';
     releaseAudio();
     state.current = st;
     store.set(KEYS.last, st.id);
@@ -2324,11 +2653,14 @@
     clearConnectTimer();
     clearReconnectTimer();
     state.reconnectAttempts = 0;
+    state.consecutiveFailovers = 0;
+    state.failoverIds.clear();
     if (!state.playStartedAt) state.playStartedAt = Date.now();
     fadeInVolume();
     startStallWatchdog();
     if (state.current && state.history[0] !== state.current.id) recordListen(state.current.id);
     setStatus('playing');
+    scheduleNowPlayingPoll(1400);
   });
 
   audio.addEventListener('waiting', () => {
@@ -2347,16 +2679,13 @@
     if (!audio.getAttribute('src')) return;
     const key = errorKey(audio.error && audio.error.code);
     if (state.wantPlay && scheduleReconnect(key)) return;
-    state.wantPlay = false;
-    clearConnectTimer();
-    setStatus('error', key, insecureParams());
+    handleTerminalError(key, insecureParams(), true);
   });
 
   audio.addEventListener('ended', () => {
     if (!state.wantPlay) return;
     if (scheduleReconnect('error.ended')) return;
-    state.wantPlay = false;
-    setStatus('error', 'error.ended');
+    handleTerminalError('error.ended', null, true);
   });
 
   audio.addEventListener('pause', () => {
@@ -2542,7 +2871,9 @@
       preferences: {
         theme: state.theme,
         sort: state.sort,
-        language: I18N.getPreference()
+        language: I18N.getPreference(),
+        autoFailover: state.autoFailover,
+        dataSaver: state.dataSaver
       }
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -2623,6 +2954,16 @@
             state.sort = data.preferences.sort;
             store.set(KEYS.sort, state.sort);
           }
+          if (typeof data.preferences.autoFailover === 'boolean') {
+            state.autoFailover = data.preferences.autoFailover;
+            store.set(KEYS.autoFailover, state.autoFailover);
+            if (el.settingAutoFailover) el.settingAutoFailover.checked = state.autoFailover;
+          }
+          if (typeof data.preferences.dataSaver === 'boolean') {
+            state.dataSaver = data.preferences.dataSaver;
+            store.set(KEYS.dataSaver, state.dataSaver);
+            if (el.settingDataSaver) el.settingDataSaver.checked = state.dataSaver;
+          }
           if (typeof data.preferences.language === 'string') {
             I18N.setLanguage(data.preferences.language);
           }
@@ -2700,9 +3041,15 @@
     else if (btn.dataset.action === 'favorite') toggleFavorite(id);
     else if (btn.dataset.action === 'remove-custom') removeCustomStation(id);
   }
-  [el.list, el.homeFavoritesList, el.recents, el.momentList, el.picks].forEach((c) => {
+  [el.list, el.homeFavoritesList, el.recents, el.localList, el.momentList, el.picks].forEach((c) => {
     if (c) c.addEventListener('click', onStationClick);
   });
+  if (el.btnHomeLocalMore) {
+    el.btnHomeLocalMore.addEventListener('click', () => {
+      const code = state.localCountryCode || detectLocalCountryCode();
+      if (code) openFiltered({ country: code });
+    });
+  }
   if (el.btnWorldMore) {
     el.btnWorldMore.addEventListener('click', () => {
       if (!state.worldLoading && state.worldHasMore) fetchWorldDirectory({ append: true });
@@ -2842,6 +3189,38 @@
     });
   }
   el.retry.addEventListener('click', () => startPlayback());
+  if (el.btnFailover) {
+    el.btnFailover.addEventListener('click', () => triggerSimilarFailover(false));
+  }
+  if (el.sheetSimilarList) {
+    el.sheetSimilarList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-similar-id]');
+      if (!btn) return;
+      selectStation(btn.dataset.similarId, true);
+    });
+  }
+  if (el.sheetSimilarPlay) {
+    el.sheetSimilarPlay.addEventListener('click', () => triggerSimilarFailover(false));
+  }
+  if (el.settingAutoFailover) {
+    el.settingAutoFailover.addEventListener('change', () => {
+      state.autoFailover = !!el.settingAutoFailover.checked;
+      if (!store.set(KEYS.autoFailover, state.autoFailover)) showStorageWarning();
+      showToast(tr(state.autoFailover ? 'settings.playback.failoverOn' : 'settings.playback.failoverOff'));
+    });
+  }
+  if (el.settingDataSaver) {
+    el.settingDataSaver.addEventListener('change', () => {
+      state.dataSaver = !!el.settingDataSaver.checked;
+      if (!store.set(KEYS.dataSaver, state.dataSaver)) showStorageWarning();
+      state.worldQueryKey = '';
+      if (state.view === 'radios') renderList();
+      else if (state.view === 'home') renderHomeLocal();
+      else renderList();
+      if (state.current) paintPlayerStation();
+      showToast(tr(state.dataSaver ? 'settings.playback.dataSaverOn' : 'settings.playback.dataSaverOff'));
+    });
+  }
 
   [el.playerFav, el.sheetFav].forEach((btn) => {
     if (btn) btn.addEventListener('click', () => { if (state.current) toggleFavorite(state.current.id); });
@@ -3102,6 +3481,12 @@
     state.customStations = Array.isArray(savedCustom) ? savedCustom.filter((r) => normalizeStation(r)) : [];
     const savedWorld = store.get(KEYS.worldSaved, []);
     state.worldSaved = Array.isArray(savedWorld) ? savedWorld.filter((r) => normalizeStation(r)) : [];
+    const savedWorldCache = store.get(KEYS.worldLastCache, []);
+    state.worldLastCache = Array.isArray(savedWorldCache) ? savedWorldCache.filter((r) => normalizeStation(r)) : [];
+    state.autoFailover = store.get(KEYS.autoFailover, true) !== false;
+    state.dataSaver = store.get(KEYS.dataSaver, false) === true;
+    if (el.settingAutoFailover) el.settingAutoFailover.checked = state.autoFailover;
+    if (el.settingDataSaver) el.settingDataSaver.checked = state.dataSaver;
     rebuildCatalog();
 
     const favs = store.get(KEYS.favorites, []);

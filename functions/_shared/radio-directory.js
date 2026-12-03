@@ -116,6 +116,33 @@ export function clearRadioDirectoryCache() {
   cache.searches.clear();
 }
 
+export function scoreStationQuality(st, { dataSaver = false } = {}) {
+  if (!st || typeof st !== 'object') return 0;
+  const votesScore = Math.log10(1 + Math.max(0, Number(st.votes) || 0)) * 20;
+  const clicksScore = Math.log10(1 + Math.max(0, Number(st.clicks) || 0)) * 12;
+  let score = votesScore + clicksScore;
+
+  if (st.logoUrl) score += 18;
+  if (st.genre) score += 10;
+  if (st.codec) score += 8;
+  if (st.website) score += 4;
+
+  const bitrate = Math.max(0, Number(st.bitrate) || 0);
+  if (dataSaver) {
+    if (bitrate > 0 && bitrate <= 64) score += 28;
+    else if (bitrate > 64 && bitrate <= 96) score += 20;
+    else if (bitrate > 96 && bitrate <= 128) score += 4;
+    else if (bitrate > 128) score -= 18;
+    else score -= 4;
+  } else {
+    if (bitrate >= 96) score += 14;
+    else if (bitrate >= 48) score += 8;
+    else if (bitrate === 0) score -= 6;
+  }
+
+  return Math.round(score * 10) / 10;
+}
+
 export async function handleStationsRequest(request, options = {}) {
   const fetcher = options.fetch || fetch;
   const url = new URL(request.url);
@@ -185,6 +212,7 @@ export async function handleStationsRequest(request, options = {}) {
     const tag = cleanText(params.get('tag'), 48).toLowerCase();
     const language = cleanText(params.get('language'), 48).toLowerCase();
     const sortParam = cleanText(params.get('sort') || 'popular', 16).toLowerCase();
+    const dataSaver = params.get('datasaver') === '1';
     const httpsOnly = params.get('https') !== '0';
 
     const limitRaw = Number.parseInt(params.get('limit') || '36', 10);
@@ -202,15 +230,19 @@ export async function handleStationsRequest(request, options = {}) {
       reverse = 'true';
     }
 
-    const cacheKey = JSON.stringify({ q, countryCode, country, tag, language, order, reverse, limit, offset, httpsOnly });
+    const cacheKey = JSON.stringify({ q, countryCode, country, tag, language, order, reverse, limit, offset, httpsOnly, dataSaver });
     const cached = cache.searches.get(cacheKey);
     if (cached && (Date.now() - cached.ts) < SEARCH_TTL_MS) {
       return jsonResponse(cached.payload, 200, 120);
     }
 
+    const fetchLimit = sortParam === 'popular' || dataSaver
+      ? Math.min(80, Math.max(limit + 12, Math.round(limit * 1.4)))
+      : limit;
+
     const buildQuery = (overrides = {}) => {
       const sp = new URLSearchParams();
-      sp.set('limit', String(limit));
+      sp.set('limit', String(fetchLimit));
       sp.set('offset', String(offset));
       sp.set('hidebroken', 'true');
       sp.set('order', order);
@@ -252,11 +284,19 @@ export async function handleStationsRequest(request, options = {}) {
       } catch (e) { /* secondary tag lookup is optional */ }
     }
 
+    if (sortParam === 'popular' || dataSaver) {
+      merged.sort((a, b) =>
+        (scoreStationQuality(b, { dataSaver }) - scoreStationQuality(a, { dataSaver })) ||
+        (b.votes - a.votes) ||
+        a.name.localeCompare(b.name, 'en')
+      );
+    }
+
     const payload = {
       stations: merged.slice(0, limit),
       offset,
       limit,
-      hasMore: Array.isArray(primaryRaw) && primaryRaw.length >= limit
+      hasMore: Array.isArray(primaryRaw) && primaryRaw.length >= fetchLimit
     };
     setSearchCache(cacheKey, payload);
     return jsonResponse(payload, 200, 120);

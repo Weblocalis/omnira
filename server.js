@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleWeatherRequest } from './functions/_shared/weather.js';
 import { handleStationsRequest } from './functions/_shared/radio-directory.js';
+import { handleNowPlayingRequest } from './functions/_shared/now-playing.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -42,6 +43,11 @@ app.get('/api/weather', (req, res) => {
 app.get('/api/stations', (req, res) => {
   const request = new Request(new URL(req.originalUrl, 'http://localhost'));
   return sendWebResponse(res, handleStationsRequest(request));
+});
+
+app.get('/api/now-playing', (req, res) => {
+  const request = new Request(new URL(req.originalUrl, 'http://localhost'));
+  return sendWebResponse(res, handleNowPlayingRequest(request));
 });
 
 // Serve ads.txt for Google AdSense verification

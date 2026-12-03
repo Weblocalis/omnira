@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   clearRadioDirectoryCache,
   handleStationsRequest,
-  normalizeRadioBrowserStation
+  normalizeRadioBrowserStation,
+  scoreStationQuality
 } from '../functions/_shared/radio-directory.js';
 
 test('normalizes valid public HTTPS station and strips unsafe/private URLs', () => {
@@ -120,4 +121,75 @@ test('returns deduplicated countries list', async () => {
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.deepEqual(body.countries, [{ code: 'FR', name: 'France', count: 3000 }]);
+});
+
+test('scores station reliability and prioritizes lower bitrates when dataSaver is enabled', async () => {
+  clearRadioDirectoryCache();
+  const hqWithLogo = {
+    bitrate: 192,
+    codec: 'MP3',
+    logoUrl: 'https://example.org/logo.png',
+    genre: 'Jazz',
+    website: 'https://example.org',
+    votes: 120,
+    clicks: 400
+  };
+  const ecoStation = {
+    bitrate: 64,
+    codec: 'AAC',
+    logoUrl: 'https://example.org/eco.png',
+    genre: 'Jazz',
+    website: 'https://example.org',
+    votes: 90,
+    clicks: 300
+  };
+  const bareUnknown = {
+    bitrate: 0,
+    codec: '',
+    logoUrl: '',
+    genre: '',
+    website: '',
+    votes: 5,
+    clicks: 10
+  };
+
+  assert.ok(scoreStationQuality(hqWithLogo) > scoreStationQuality(bareUnknown));
+  assert.ok(
+    scoreStationQuality(ecoStation, { dataSaver: true }) > scoreStationQuality(hqWithLogo, { dataSaver: true })
+  );
+
+  const mockFetch = async () => new Response(JSON.stringify([
+    {
+      stationuuid: '11111111-1111-1111-1111-111111111111',
+      name: 'Heavy HiFi 320',
+      url_resolved: 'https://stream.example.com/320.mp3',
+      favicon: 'https://stream.example.com/320.png',
+      tags: 'pop',
+      codec: 'MP3',
+      bitrate: 320,
+      votes: 300,
+      clickcount: 500,
+      lastcheckok: 1
+    },
+    {
+      stationuuid: '22222222-2222-2222-2222-222222222222',
+      name: 'Mobile Eco 64',
+      url_resolved: 'https://stream.example.com/64.aac',
+      favicon: 'https://stream.example.com/64.png',
+      tags: 'pop',
+      codec: 'AAC',
+      bitrate: 64,
+      votes: 280,
+      clickcount: 450,
+      lastcheckok: 1
+    }
+  ]), { status: 200 });
+
+  const ecoRes = await handleStationsRequest(
+    new Request('http://localhost/api/stations?datasaver=1&limit=2'),
+    { fetch: mockFetch }
+  );
+  assert.equal(ecoRes.status, 200);
+  const ecoBody = await ecoRes.json();
+  assert.equal(ecoBody.stations[0].name, 'Mobile Eco 64');
 });

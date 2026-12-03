@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  clearNowPlayingCache,
+  handleNowPlayingRequest,
+  parseIcyStreamTitle
+} from '../functions/_shared/now-playing.js';
+
+test('parseIcyStreamTitle extracts valid titles and filters placeholder strings', () => {
+  assert.equal(parseIcyStreamTitle("StreamTitle='Miles Davis - So What';StreamUrl='';"), 'Miles Davis - So What');
+  assert.equal(parseIcyStreamTitle('StreamTitle="FIP - Live Session";'), 'FIP - Live Session');
+  assert.equal(parseIcyStreamTitle("StreamTitle=' - ';"), '');
+  assert.equal(parseIcyStreamTitle("StreamTitle='Unknown';"), '');
+  assert.equal(parseIcyStreamTitle(''), '');
+});
+
+test('rejects invalid, private, and SSRF target URLs on /api/now-playing', async () => {
+  clearNowPlayingCache();
+  for (const badUrl of [
+    'http://127.0.0.1:8000/live.mp3',
+    'http://10.0.0.5/live.mp3',
+    'http://169.254.169.254/latest/meta-data/',
+    'javascript:alert(1)'
+  ]) {
+    const res = await handleNowPlayingRequest(
+      new Request(`http://localhost/api/now-playing?url=${encodeURIComponent(badUrl)}`)
+    );
+    assert.equal(res.status, 400, `Expected 400 for ${badUrl}`);
+  }
+});
+
+test('bypasses HLS and playlist URLs without fetching upstream', async () => {
+  clearNowPlayingCache();
+  let fetched = false;
+  const mockFetch = async () => {
+    fetched = true;
+    return new Response('', { status: 200 });
+  };
+  const res = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent('https://stream.example.org/live/playlist.m3u8')),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.title, '');
+  assert.equal(fetched, false);
+});
+
+test('blocks unsafe redirect targets pointing to localhost/private network', async () => {
+  clearNowPlayingCache();
+  let calls = 0;
+  const mockFetch = async () => {
+    calls++;
+    return new Response(null, {
+      status: 302,
+      headers: { location: 'http://127.0.0.1:9000/internal.mp3' }
+    });
+  };
+  const res = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent('https://public-radio.example.com/redirect.mp3')),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.title, '');
+  assert.equal(calls, 1);
+});
+
+test('reads ICY StreamTitle from icy-metaint audio stream and caches result', async () => {
+  clearNowPlayingCache();
+  const metaint = 512;
+  const metaString = "StreamTitle='Daft Punk - Veridis Quo';";
+  const encodedMeta = new TextEncoder().encode(metaString);
+  const paddedLen = Math.ceil(encodedMeta.length / 16) * 16;
+  const lenByte = paddedLen / 16;
+
+  const frame = new Uint8Array(metaint + 1 + paddedLen + 64);
+  frame[metaint] = lenByte;
+  frame.set(encodedMeta, metaint + 1);
+
+  let fetchCount = 0;
+  const mockFetch = async (url, init) => {
+    fetchCount++;
+    assert.equal(init.headers['Icy-MetaData'], '1');
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(frame.subarray(0, 300));
+        controller.enqueue(frame.subarray(300));
+        controller.close();
+      }
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        'icy-metaint': String(metaint),
+        'icy-name': 'Test Electro FM'
+      }
+    });
+  };
+
+  const target = 'https://radio.example.org/electro.mp3';
+  const res1 = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent(target)),
+    { fetch: mockFetch }
+  );
+  assert.equal(res1.status, 200);
+  const body1 = await res1.json();
+  assert.equal(body1.title, 'Daft Punk - Veridis Quo');
+  assert.equal(body1.station, 'Test Electro FM');
+  assert.equal(fetchCount, 1);
+
+  const res2 = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent(target)),
+    { fetch: mockFetch }
+  );
+  const body2 = await res2.json();
+  assert.equal(body2.title, 'Daft Punk - Veridis Quo');
+  assert.equal(fetchCount, 1);
+});

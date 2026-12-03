@@ -72,9 +72,13 @@ async function geocodeCity(city, lang, endpoints) {
     return { error: 'location_not_found', status: 404 };
   }
   const parts = [place.name, place.admin1, place.country].filter(Boolean);
+  const countryCode = /^[A-Za-z]{2}$/.test(String(place.country_code || '').trim())
+    ? String(place.country_code).trim().toUpperCase()
+    : '';
   return {
     latitude: Number(place.latitude),
     longitude: Number(place.longitude),
+    countryCode,
     locationName: [...new Set(parts)].join(', ')
   };
 }
@@ -93,6 +97,7 @@ export async function handleWeatherRequest(request, options = {}) {
   let latitude;
   let longitude;
   let locationName;
+  let countryCode = '';
   if (hasLat && hasLng) {
     latitude = Number(params.get('lat'));
     longitude = Number(params.get('lng'));
@@ -103,7 +108,7 @@ export async function handleWeatherRequest(request, options = {}) {
     try {
       const place = await geocodeCity(city, lang, endpoints);
       if (place.error) return jsonResponse({ error: place.error }, place.status === 404 ? 404 : place.status === 429 ? 429 : 502);
-      ({ latitude, longitude, locationName } = place);
+      ({ latitude, longitude, locationName, countryCode } = place);
     } catch (error) {
       console.error('Weather geocoding error:', error?.message || error);
       return jsonResponse({ error: 'weather_unavailable' }, 502);
@@ -138,6 +143,7 @@ export async function handleWeatherRequest(request, options = {}) {
 
     return jsonResponse({
       locationName,
+      countryCode,
       latitude,
       longitude,
       isDaytime: current.is_day !== 0,
