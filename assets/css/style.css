@@ -960,7 +960,7 @@ body::before {
   white-space: nowrap;
 }
 .sheet-track-btn {
-  min-height: 36px;
+  min-height: 44px;
   font-size: .78rem;
   border-radius: .55rem;
 }
