@@ -20,6 +20,16 @@ test('rejects invalid, private, and SSRF target URLs on /api/now-playing', async
     'http://127.0.0.1:8000/live.mp3',
     'http://10.0.0.5/live.mp3',
     'http://169.254.169.254/latest/meta-data/',
+    'http://192.0.2.10/stream.mp3',
+    'http://198.18.0.1/stream.mp3',
+    'http://224.0.0.1/stream.mp3',
+    'http://255.255.255.255/stream.mp3',
+    'http://[2001:db8::1]/stream.mp3',
+    'http://[2002:7f00:1::1]/stream.mp3',
+    'http://[::ffff:7f00:1]/stream.mp3',
+    'http://router.internal/stream.mp3',
+    'http://example.onion/stream.mp3',
+    'http://user:pass@radio.example.org/stream.mp3',
     'javascript:alert(1)'
   ]) {
     const res = await handleNowPlayingRequest(
