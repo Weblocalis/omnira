@@ -93,7 +93,9 @@ test('reads ICY StreamTitle from icy-metaint audio stream and caches result', as
       status: 200,
       headers: {
         'icy-metaint': String(metaint),
-        'icy-name': 'Test Electro FM'
+        'icy-name': 'Test Electro FM',
+        'icy-genre': 'Electronic',
+        'icy-description': 'A test station description'
       }
     });
   };
@@ -107,6 +109,8 @@ test('reads ICY StreamTitle from icy-metaint audio stream and caches result', as
   const body1 = await res1.json();
   assert.equal(body1.title, 'Daft Punk - Veridis Quo');
   assert.equal(body1.station, 'Test Electro FM');
+  assert.equal(body1.genre, 'Electronic');
+  assert.equal(body1.description, 'A test station description');
   assert.equal(fetchCount, 1);
 
   const res2 = await handleNowPlayingRequest(
