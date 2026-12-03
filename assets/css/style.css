@@ -721,7 +721,24 @@ body::before {
   text-overflow: ellipsis;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .player-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "station transport"
+      "extras extras";
+    gap: .4rem .75rem;
+  }
+  .player-extras {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .player-volume-wrap {
+    flex: 0 1 180px;
+  }
+}
+
+@media (min-width: 992px) {
   .player-grid {
     grid-template-columns: minmax(0, 1.25fr) auto minmax(0, 1fr);
     grid-template-areas: "station transport extras";
