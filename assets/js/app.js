@@ -687,19 +687,30 @@
     el.country.appendChild(all);
 
     const byKey = new Map();
+    const byLabel = new Set();
     const addCountry = (rawName, explicitCode) => {
       if (!rawName && !explicitCode) return;
-      // Prefer the country name when it maps to a known ISO code. This merges
-      // name-only stations with directory entries that already provide a code.
+      // Normalize names and ISO codes to one canonical country value.
       const namedCode = countryCodeFor(rawName);
-      const code = namedCode || (/^[A-Za-z]{2}$/.test(String(explicitCode || '').trim())
+      const explicitIsoCode = /^[A-Za-z]{2}$/.test(String(explicitCode || '').trim())
         ? String(explicitCode).trim().toUpperCase()
-        : '');
+        : '';
+      const code = namedCode || explicitIsoCode;
       const value = code || rawName;
       if (!value || byKey.has(value)) return;
-      const flag = code ? countryFlag(code) : '';
-      const label = (flag ? flag + ' ' : '') + displayCountry(value, rawName);
-      byKey.set(value, label);
+
+      const countryName = displayCountry(value, rawName);
+      const labelKey = normalize(countryName);
+      // Different source codes can resolve to the same visible country name.
+      // Keep one option only, preferring the canonical ISO code when available.
+      const canonicalCode = countryCodeFor(countryName);
+      const canonicalValue = canonicalCode || value;
+      if (!labelKey || byLabel.has(labelKey) || byKey.has(canonicalValue)) return;
+
+      const flag = canonicalCode ? countryFlag(canonicalCode) : (code ? countryFlag(code) : '');
+      const label = (flag ? flag + ' ' : '') + countryName;
+      byKey.set(canonicalValue, label);
+      byLabel.add(labelKey);
     };
 
     state.stations.forEach((s) => addCountry(s.country, s.countryCode));
