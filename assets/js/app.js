@@ -721,9 +721,15 @@
 
   function fillGenreSelect() {
     const option = (value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; return o; };
-    const families = FAMILIES.filter((f) => state.stations.some((s) => s.families.includes(f.id)))
+    const availableFamilies = new Set();
+    const availableLooseGenres = new Set();
+    state.stations.forEach((station) => {
+      station.families.forEach((family) => availableFamilies.add(family));
+      if (station.looseGenre) availableLooseGenres.add(station.looseGenre);
+    });
+    const families = FAMILIES.filter((f) => availableFamilies.has(f.id))
       .map((f) => ['f:' + f.id, tr('family.' + f.id)]);
-    const loose = [...new Set(state.stations.map((s) => s.looseGenre).filter(Boolean))].map((g) => ['g:' + g, shown(g)]);
+    const loose = [...availableLooseGenres].map((g) => ['g:' + g, shown(g)]);
     el.genre.replaceChildren(option(ALL, tr('filters.allGenres')),
       ...families.concat(loose).sort((a, b) => a[1].localeCompare(b[1], loc())).map(([v, l]) => option(v, l)));
   }
