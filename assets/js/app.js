@@ -235,7 +235,7 @@
     nowPlayingArtist: '',
     nowPlayingProgram: '',
     nowPlayingForId: '',
-    nowPlayingUpdatedAt: 0;
+    nowPlayingUpdatedAt: 0,
     streamStationInfo: null,
     sleepEndsAt: 0,
     sleepMinutes: 0,
