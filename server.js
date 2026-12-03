@@ -1,7 +1,6 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handleWeatherRequest } from './functions/_shared/weather.js';
 import { handleStationsRequest } from './functions/_shared/radio-directory.js';
 import { handleNowPlayingRequest } from './functions/_shared/now-playing.js';
 
@@ -18,7 +17,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader(
     'Permissions-Policy',
-    'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()'
+    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()'
   );
   next();
 });
@@ -35,11 +34,6 @@ async function sendWebResponse(res, responsePromise) {
 }
 
 // Local development proxies; production uses Cloudflare Pages Functions in functions/api/.
-app.get('/api/weather', (req, res) => {
-  const request = new Request(new URL(req.originalUrl, 'http://localhost'));
-  return sendWebResponse(res, handleWeatherRequest(request));
-});
-
 app.get('/api/stations', (req, res) => {
   const request = new Request(new URL(req.originalUrl, 'http://localhost'));
   return sendWebResponse(res, handleStationsRequest(request));
