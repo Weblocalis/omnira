@@ -109,6 +109,45 @@ test('returns normalized stations from search endpoint and validates mode', asyn
   assert.equal(badMode.status, 400);
 });
 
+
+test('uses the exact-country endpoint for a country-only catalogue request', async () => {
+  clearRadioDirectoryCache();
+  const seenUrls = [];
+  const mockFetch = async (url) => {
+    seenUrls.push(String(url));
+    const upstream = new URL(url);
+    assert.equal(upstream.pathname, '/json/stations/bycountrycodeexact/FR');
+    assert.equal(upstream.searchParams.get('hidebroken'), 'true');
+    assert.equal(upstream.searchParams.get('order'), 'votes');
+    assert.equal(upstream.searchParams.get('reverse'), 'true');
+    assert.equal(upstream.searchParams.has('countrycode'), false);
+    assert.equal(upstream.searchParams.has('is_https'), false);
+
+    return new Response(JSON.stringify([{
+      stationuuid: 'cccccccc-dddd-eeee-ffff-000000000001',
+      name: 'France Radio Test',
+      country: 'France',
+      countrycode: 'FR',
+      language: 'french',
+      tags: 'news',
+      url_resolved: 'https://stream.example.fr/live.mp3',
+      lastcheckok: 1
+    }]), { status: 200 });
+  };
+
+  const request = () => new Request('http://localhost/api/stations?countrycode=fr&sort=popular&limit=10');
+  const first = await handleStationsRequest(request(), { fetch: mockFetch });
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(firstBody.stations.length, 1);
+  assert.equal(firstBody.stations[0].name, 'France Radio Test');
+  assert.equal(firstBody.stations[0].countryCode, 'FR');
+
+  const cached = await handleStationsRequest(request(), { fetch: mockFetch });
+  assert.equal(cached.status, 200);
+  assert.equal(seenUrls.length, 1, 'the country result should be served from the directory cache');
+});
+
 test('returns deduplicated countries list', async () => {
   clearRadioDirectoryCache();
   const mockFetch = async () => new Response(JSON.stringify([
