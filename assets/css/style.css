@@ -291,7 +291,7 @@ body::before {
 }
 .weather-city-box .form-control,
 .weather-city-box .btn {
-  min-height: 38px;
+  min-height: 44px;
 }
 
 /* Bandeau d'accueil moderne (2 colonnes avec texture studio & scrim contrasté) */
