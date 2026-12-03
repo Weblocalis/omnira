@@ -8,5 +8,5 @@ export async function onRequest({ request }) {
     });
   }
 
-  return handleStationsRequest(request);
+  return handleStationsRequest(request, { countryCode: request.cf?.country || '' });
 }
