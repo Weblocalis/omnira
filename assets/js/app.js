@@ -365,31 +365,8 @@
   }
 
   /* Drapeau et nom localisé : générés depuis le nom ou code ISO du pays (Intl.DisplayNames) */
-  let flagSupport = null;
   let regionByName = null;
   const displayRegionByLocale = new Map();
-
-  function flagsSupported() {
-    if (flagSupport !== null) return flagSupport;
-    flagSupport = false;
-    try {
-      const c = document.createElement('canvas');
-      c.width = c.height = 16;
-      const x = c.getContext('2d');
-      if (!x) return false;
-      x.textBaseline = 'top';
-      x.font = '14px sans-serif';
-      x.fillText('\uD83C\uDDEB\uD83C\uDDF7', 0, 0);
-      const d = x.getImageData(0, 0, 16, 16).data;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i + 3] > 0 && Math.abs(d[i] - d[i + 2]) > 40) {
-          flagSupport = true;
-          break;
-        }
-      }
-    } catch (e) { /* Pas de canvas */ }
-    return flagSupport;
-  }
 
   function ensureRegionMap() {
     if (regionByName) return regionByName;
