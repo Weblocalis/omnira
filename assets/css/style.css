@@ -395,6 +395,7 @@ body::before {
   overflow-wrap: anywhere;
 }
 .station-meta {
+  font-family: system-ui, "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   font-size: .8rem;
   color: var(--muted);
   margin-top: .08rem;
