@@ -349,7 +349,12 @@ body::before {
     background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
   }
 }
+/* La station sélectionnée reste discrète ; l'accent vert signale uniquement la lecture réelle. */
 .station-card.is-current {
+  border-color: var(--border-strong);
+  box-shadow: var(--card-shadow);
+}
+.station-card.is-playing {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent), 0 8px 24px var(--accent-glow);
 }
@@ -380,8 +385,26 @@ body::before {
 .enter-d-11 { animation-delay: 220ms; }
 .station-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: .8rem; min-height: 68px;
   padding: .55rem .5rem .55rem .75rem; background: none; border: 0; color: inherit; text-align: left; border-radius: .95rem; }
-.station-name { font-weight: 600; letter-spacing: -0.01em; }
-.station-meta { font-size: .8rem; color: var(--muted); margin-top: .08rem; }
+.station-name {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.station-meta {
+  font-size: .8rem;
+  color: var(--muted);
+  margin-top: .08rem;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .badge-http { font-size: .7rem; color: var(--warn); border: 1px solid var(--warn); border-radius: .35rem; padding: 0 .3rem; margin-left: .35rem; }
 .badge-custom { font-size: .7rem; color: var(--accent); margin-left: .35rem; font-weight: 600; }
 .station-action { flex: 0 0 auto; width: 44px; height: 44px; margin-right: .25rem; display: inline-flex; align-items: center;
