@@ -469,8 +469,12 @@
   }
 
   function formatStationCountry(st) {
-    const flag = st.countryCode ? countryFlag(st.countryCode) : (st.country !== UNSPECIFIED ? countryFlag(st.country) : '');
-    return (flag ? flag + ' ' : '') + displayCountry(st.countryCode || st.country, st.country);
+    if (!st) return tr('data.unspecified');
+    // Le nom reste la source de vérité lorsqu'un code importé est absent ou invalide.
+    const code = countryCodeFor(st.country) || countryCodeFor(st.countryCode);
+    const country = code ? localizedRegionName(code, st.country || code) : displayCountry(st.country, st.country);
+    const flag = code ? countryFlag(code) : '';
+    return (flag ? flag + ' ' : '') + country;
   }
 
   /* ---------- Éléments d'interface ---------- */
@@ -527,10 +531,10 @@
     const text = document.createElement('div');
     text.className = 'min-w-0 flex-grow-1';
     const name = document.createElement('div');
-    name.className = 'station-name text-truncate';
+    name.className = 'station-name';
     name.textContent = st.name;
     const meta = document.createElement('div');
-    meta.className = 'station-meta text-truncate tabular-nums';
+    meta.className = 'station-meta tabular-nums';
     const metaParts = [formatStationCountry(st), shown(st.language), shown(st.genre)];
     const tech = formatStationTech(st);
     if (tech) metaParts.push(tech);
@@ -1743,8 +1747,11 @@
   function paintCardStates() {
     document.querySelectorAll('.station-card').forEach((card) => {
       const isCurrent = !!state.current && card.dataset.id === state.current.id;
+      const isPlaying = isCurrent && state.status === 'playing';
       card.classList.toggle('is-current', isCurrent);
-      card.querySelector('.eq').classList.toggle('is-playing', isCurrent && state.status === 'playing');
+      card.classList.toggle('is-playing', isPlaying);
+      const eq = card.querySelector('.eq');
+      if (eq) eq.classList.toggle('is-playing', isPlaying);
     });
   }
 
@@ -2073,6 +2080,7 @@
     const previousStatus = state.status;
     const becamePlaying = kind === 'playing' && (previousStatus === 'buffering' || previousStatus === 'connecting');
     state.status = kind;
+    paintCardStates();
     state.statusKey = key || ('status.' + kind);
     state.statusParams = params || null;
     const streaming = kind === 'playing';
