@@ -681,6 +681,7 @@
 
   /* ---------- Filtres et liste ---------- */
   function fillCountrySelect() {
+    const selected = state.filters.country;
     el.country.replaceChildren();
     const all = document.createElement('option');
     all.value = ALL;
@@ -725,9 +726,17 @@
         o.textContent = label;
         el.country.appendChild(o);
       });
+    if (selected !== ALL && ![...el.country.options].some((option) => option.value === selected)) {
+      const fallback = document.createElement('option');
+      fallback.value = selected;
+      fallback.textContent = displayCountry(selected, selected);
+      el.country.appendChild(fallback);
+    }
+    el.country.value = selected;
   }
 
   function fillLanguageSelect() {
+    const selected = state.filters.language;
     el.language.replaceChildren();
     const all = document.createElement('option');
     all.value = ALL;
@@ -740,9 +749,18 @@
         o.textContent = label;
         el.language.appendChild(o);
       });
+    if (selected !== ALL && ![...el.language.options].some((option) => option.value === selected)) {
+      const fallback = document.createElement('option');
+      fallback.value = selected;
+      fallback.textContent = langLabel(selected);
+      el.language.appendChild(fallback);
+    }
+    el.language.value = selected;
   }
 
   function fillGenreSelect() {
+    const selected = state.filters.family ? 'f:' + state.filters.family
+      : (state.filters.genre && state.filters.genre !== ALL ? 'g:' + state.filters.genre : ALL);
     const option = (value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; return o; };
     const availableFamilies = new Set();
     const availableLooseGenres = new Set();
@@ -755,6 +773,12 @@
     const loose = [...availableLooseGenres].map((g) => ['g:' + g, shown(g)]);
     el.genre.replaceChildren(option(ALL, tr('filters.allGenres')),
       ...families.concat(loose).sort((a, b) => a[1].localeCompare(b[1], loc())).map(([v, l]) => option(v, l)));
+    if (selected !== ALL && ![...el.genre.options].some((item) => item.value === selected)) {
+      el.genre.appendChild(option(selected, selected.startsWith('f:')
+        ? tr('family.' + selected.slice(2))
+        : shown(selected.slice(2))));
+    }
+    el.genre.value = selected;
   }
 
   function fillFilterSelects() {
@@ -973,8 +997,18 @@
 
   function renderChips() {
     const f = state.filters;
+    const selectedLabel = (select, fallback) => {
+      const option = select && select.options[select.selectedIndex];
+      return option ? option.textContent.trim() : fallback;
+    };
     const chips = [];
+    if (f.query.trim()) chips.push({ key: 'query', label: '“' + f.query.trim() + '”' });
+    if (f.country !== ALL) chips.push({ key: 'country', label: selectedLabel(el.country, displayCountry(f.country, f.country)) });
+    if (f.language !== ALL) chips.push({ key: 'language', label: selectedLabel(el.language, langLabel(f.language)) });
+    if (f.family) chips.push({ key: 'family', label: selectedLabel(el.genre, tr('family.' + f.family)) });
+    else if (f.genre !== ALL) chips.push({ key: 'genre', label: selectedLabel(el.genre, shown(f.genre)) });
     if (f.theme) chips.push({ key: 'theme', label: tr('theme.' + f.theme + '.title') });
+
     el.chips.replaceChildren(...chips.map((c) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -987,6 +1021,22 @@
       return b;
     }));
     el.chips.classList.toggle('d-none', chips.length === 0 || state.view !== 'radios');
+    if (el.reset) {
+      const active = hasActiveCatalogFilters();
+      el.reset.disabled = !active;
+      el.reset.classList.toggle('opacity-50', !active);
+    }
+  }
+
+  function clearCatalogFilter(key) {
+    if (key === 'query') state.filters.query = '';
+    else if (key === 'country') state.filters.country = ALL;
+    else if (key === 'language') state.filters.language = ALL;
+    else if (key === 'genre') state.filters.genre = ALL;
+    else if (key === 'family') state.filters.family = '';
+    else if (key === 'theme') state.filters.theme = '';
+    syncFilterControls();
+    renderList();
   }
 
   function buildWorldSearchParams(offset) {
@@ -3053,8 +3103,7 @@
   el.chips.addEventListener('click', (e) => {
     const b = e.target.closest('[data-clear]');
     if (!b) return;
-    state.filters[b.dataset.clear] = '';
-    renderList();
+    clearCatalogFilter(b.dataset.clear);
   });
   el.clearHistory.addEventListener('click', () => {
     state.history = [];
