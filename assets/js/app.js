@@ -239,7 +239,8 @@
     spotlightStation: null,
     explorerTab: 'themes',
     expanded: { genres: false, countries: false, languages: false },
-    localCountryCode: ''
+    localCountryCode: '',
+    localStations: []
   };
 
   const audio = new Audio();
@@ -284,7 +285,7 @@
     btnCatalogRandom: $('btn-catalog-random'),
     homeEmpty: $('home-empty'), clearHistory: $('btn-clear-history'),
     homeFavoritesList: $('home-favorites-list'), recents: $('recents-list'),
-    localTitle: $('h-local'), btnHomeLocalMore: $('btn-home-local-more'), localList: $('local-list'),
+    homeLocal: $('home-local'), localTitle: $('h-local'), btnHomeLocalMore: $('btn-home-local-more'), localList: $('local-list'),
     momentTitle: $('h-moment'), momentList: $('moment-list'),
     picks: $('picks-list'), homeExplorer: $('home-explorer'), explorerTabs: $('explorer-tabs'),
     tabThemes: $('tab-themes'), tabGenres: $('tab-genres'), tabCountries: $('tab-countries'), tabLanguages: $('tab-languages'),
@@ -461,11 +462,9 @@
   }
 
   function countryFlag(nameOrCode) {
-    if (!flagsSupported() || !nameOrCode) return '';
     const code = countryCodeFor(nameOrCode);
-    return code
-      ? String.fromCodePoint(...[...code].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65))
-      : '';
+    if (!/^[A-Z]{2}$/.test(code) || code === 'XX' || code === 'T1') return '';
+    return String.fromCodePoint(...[...code].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
   }
 
   function formatStationCountry(st) {
@@ -1426,15 +1425,12 @@
   };
 
   function detectLocalCountryCode() {
+    // Le fuseau horaire sert uniquement de repli : la langue de l'interface
+    // ne permet pas de déduire le pays où se trouve réellement l'utilisateur.
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
       if (tz && TIMEZONE_TO_COUNTRY[tz]) return TIMEZONE_TO_COUNTRY[tz];
     } catch (e) { /* Intl unavailable */ }
-    const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
-    for (const tag of langs) {
-      const m = String(tag || '').match(/[-_]([A-Za-z]{2})\b/);
-      if (m) return m[1].toUpperCase();
-    }
     return '';
   }
 
@@ -1456,15 +1452,20 @@
 
   function renderHomeLocal() {
     if (!el.localList) return;
-    const code = state.localCountryCode || detectLocalCountryCode();
-    state.localCountryCode = code;
+    const code = state.localCountryCode;
     if (!code) {
+      if (el.homeLocal) el.homeLocal.classList.add('d-none');
       fillSection(el.localList, []);
       return;
     }
-    const pool = [...state.byId.values()]
-      .filter((s) => matchesCountryFilter(s, code) && !s.insecure)
-      .sort(compareStations);
+
+    const merged = new Map();
+    [...state.localStations, ...state.stations].forEach((station) => {
+      if (!station || station.insecure || !matchesCountryFilter(station, code)) return;
+      if (!merged.has(station.id)) merged.set(station.id, station);
+    });
+    const pool = [...merged.values()].sort(compareStations);
+    if (el.homeLocal) el.homeLocal.classList.toggle('d-none', pool.length === 0);
     if (!pool.length) {
       fillSection(el.localList, []);
       return;
@@ -1473,6 +1474,35 @@
       el.localTitle.textContent = tr('home.local.title', { country: displayCountry(code) });
     }
     stationCards(pool.slice(0, 4), el.localList);
+  }
+
+  async function loadLocalStations(countryCode) {
+    if (!/^[A-Z]{2}$/.test(countryCode) || countryCode === 'XX' || countryCode === 'T1') return;
+    try {
+      const params = new URLSearchParams({
+        countrycode: countryCode,
+        limit: '36',
+        sort: 'popular',
+        https: '1'
+      });
+      const response = await fetch('/api/stations?' + params.toString(), {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('local_directory_unavailable');
+      const body = await response.json().catch(() => null);
+      const rows = Array.isArray(body?.stations) ? body.stations : [];
+      const valid = rows.filter((row) => {
+        const code = countryCodeFor(row.country) || countryCodeFor(row.countryCode);
+        return code === countryCode;
+      });
+      registerWorldStationsInMap(valid);
+      state.localStations = valid.map((row) => state.byId.get(row.id)).filter(Boolean);
+    } catch (e) {
+      // Les stations intégrées restent disponibles si l'annuaire distant est indisponible.
+      state.localStations = [];
+    }
+    if (state.view === 'home') renderHomeLocal();
   }
 
   function renderHomeFavorites() {
@@ -3064,7 +3094,7 @@
   });
   if (el.btnHomeLocalMore) {
     el.btnHomeLocalMore.addEventListener('click', () => {
-      const code = state.localCountryCode || detectLocalCountryCode();
+      const code = state.localCountryCode;
       if (code) openFiltered({ country: code });
     });
   }
@@ -3519,10 +3549,14 @@
 
     state.localCountryCode = detectLocalCountryCode();
     applyView(viewFromHash(), false);
-    resolveEdgeCountryCode().then((countryCode) => {
-      if (!countryCode) return;
+    resolveEdgeCountryCode().then((edgeCountryCode) => {
+      const countryCode = edgeCountryCode || state.localCountryCode;
       state.localCountryCode = countryCode;
-      if (state.view === 'home') renderHomeLocal();
+      if (!countryCode) {
+        if (el.homeLocal) el.homeLocal.classList.add('d-none');
+        return;
+      }
+      loadLocalStations(countryCode);
     });
     loadWorldBootstrap();
     setStatus('idle');
