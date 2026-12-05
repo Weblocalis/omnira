@@ -42,7 +42,7 @@ I18N.register('en', { nativeName: 'English' }, {
   'home.recents.title': 'Recently Played',
   'home.recents.clear': 'Clear',
   'home.local.title': 'Live near you · {country}',
-  'home.local.note': 'Live stations detected for your area.',
+  'home.local.note': 'Popular stations in the country detected from your connection.',
   'home.local.all': 'Explore country',
   'home.picks.title': 'Discover',
   'home.picks.note': 'A new selection every day.',
