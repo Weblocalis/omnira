@@ -41,7 +41,7 @@ I18N.register('en', { nativeName: 'English' }, {
   'home.moment.note': 'Selected automatically for the time of day.',
   'home.recents.title': 'Recently Played',
   'home.recents.clear': 'Clear',
-  'home.local.title': 'Live near you · {country}',
+  'home.local.title': 'Radios in your country · {country}',
   'home.local.note': 'Popular stations in the country detected from your connection.',
   'home.local.all': 'Explore country',
   'home.picks.title': 'Discover',
