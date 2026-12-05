@@ -2020,6 +2020,8 @@
 
   /* ---------- Statut et lecteur ---------- */
   function setStatus(kind, key, params) {
+    const previousStatus = state.status;
+    const becamePlaying = kind === 'playing' && (previousStatus === 'buffering' || previousStatus === 'connecting');
     state.status = kind;
     state.statusKey = key || ('status.' + kind);
     state.statusParams = params || null;
@@ -2030,6 +2032,8 @@
     el.dot.className = 'status-dot status-' + kind;
     el.statusText.textContent = text;
     el.eq.classList.toggle('is-playing', streaming);
+    el.eq.classList.toggle('is-transitioning', becamePlaying);
+    if (!streaming) el.eq.classList.remove('is-transitioning');
     el.player.dataset.status = kind;
     el.player.classList.toggle('is-streaming', streaming);
 
@@ -2038,6 +2042,8 @@
       el.sheetDot.className = 'status-dot status-' + kind;
       el.sheetStatus.textContent = text;
       el.sheetEq.classList.toggle('is-playing', streaming);
+      el.sheetEq.classList.toggle('is-transitioning', becamePlaying);
+      if (!streaming) el.sheetEq.classList.remove('is-transitioning');
       el.sheetEq.classList.toggle('is-buffering', buffering && !streaming);
     }
 
