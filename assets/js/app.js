@@ -1552,9 +1552,12 @@
         e.tab.classList.toggle('d-none', !hasItems);
         e.tab.classList.toggle('is-active', isActive);
         e.tab.setAttribute('aria-selected', String(isActive));
+        e.tab.tabIndex = isActive && hasItems ? 0 : -1;
       }
       if (e.panel) {
         e.panel.classList.toggle('is-tab-hidden', !isActive);
+        e.panel.setAttribute('aria-hidden', String(!isActive || !hasItems));
+        e.panel.tabIndex = 0;
       }
     });
   }
@@ -3088,12 +3091,19 @@
       applyExplorerTab(btn.dataset.tab);
     });
     el.explorerTabs.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       const visibleTabs = [...el.explorerTabs.querySelectorAll('.explorer-tab:not(.d-none)')];
       const idx = visibleTabs.indexOf(document.activeElement);
       if (idx === -1 || !visibleTabs.length) return;
+
+      let nextIndex = idx;
+      if (e.key === 'ArrowRight') nextIndex = (idx + 1) % visibleTabs.length;
+      else if (e.key === 'ArrowLeft') nextIndex = (idx - 1 + visibleTabs.length) % visibleTabs.length;
+      else if (e.key === 'Home') nextIndex = 0;
+      else if (e.key === 'End') nextIndex = visibleTabs.length - 1;
+      else return;
+
       e.preventDefault();
-      const next = visibleTabs[(idx + (e.key === 'ArrowRight' ? 1 : -1) + visibleTabs.length) % visibleTabs.length];
+      const next = visibleTabs[nextIndex];
       applyExplorerTab(next.dataset.tab);
       next.focus();
     });
