@@ -3107,3 +3107,33 @@ main.container {
     line-height: 1.4;
   }
 }
+
+
+/* Discovery section headers: keep headings visible and descriptions readable. */
+#home-view .home-explorer .explorer-panel-meta {
+  display: flex;
+}
+#home-view .home-explorer .discovery-section-head {
+  align-items: flex-start;
+}
+#home-view .home-explorer .discovery-section-head > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#home-view .home-explorer .discovery-section-head > .btn-link {
+  align-self: flex-start;
+  margin-top: .05rem;
+}
+@media (max-width: 767.98px) {
+  #home-view .home-explorer .discovery-section-head {
+    flex-wrap: wrap;
+    gap: .45rem .75rem;
+  }
+  #home-view .home-explorer .discovery-section-head > div {
+    flex-basis: 100%;
+  }
+  #home-view .home-explorer .discovery-section-head > .btn-link {
+    margin: 0 0 0 auto;
+    padding-block: .2rem;
+  }
+}
