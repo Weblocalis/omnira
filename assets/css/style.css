@@ -3108,18 +3108,3 @@ main.container {
   }
 }
 
-
-/* Render the French tricolour as CSS stripes for consistent Android support. */
-#home-view .cat-icon.cat-flag-fr {
-  display: inline-flex;
-  flex: 0 0 44px;
-  flex-direction: row;
-  overflow: hidden;
-  padding: 0;
-  border: 1px solid var(--home-line);
-  background: #fff;
-}
-#home-view .cat-flag-fr span { display: block; flex: 1 1 0; height: 100%; }
-#home-view .cat-flag-fr-blue { background: #0055a4; }
-#home-view .cat-flag-fr-white { background: #fff; }
-#home-view .cat-flag-fr-red { background: #ef4135; }
