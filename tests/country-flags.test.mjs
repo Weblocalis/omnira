@@ -14,14 +14,14 @@ assert.ok(flagStart >= 0 && flagEnd > flagStart, 'country flag helper must exist
 const regionHelpers = appSource.slice(regionStart, regionEnd);
 const flagHelper = appSource.slice(flagStart, flagEnd);
 const normalize = (value) => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-const { countryCodeFor, countryFlag } = new Function(
+const { countryCodeFor, countryFlag, dominantCountryFlag } = new Function(
   'normalize',
   'state',
   'UNSPECIFIED',
   `let regionByName = null;
    ${regionHelpers}
    ${flagHelper}
-   return { countryCodeFor, countryFlag };`
+   return { countryCodeFor, countryFlag, dominantCountryFlag };`
 )(normalize, { worldCountries: [] }, '__unspecified__');
 
 test('uses canonical ISO codes for French, Russian and British country names', () => {
@@ -46,4 +46,12 @@ test('normalizes legacy region codes before generating flag emoji', () => {
     assert.equal(countryCodeFor(legacy), canonical, legacy);
     assert.equal(countryFlag(legacy), flag, legacy);
   }
+});
+
+
+test('uses the most represented station country as the language card flag', () => {
+  assert.equal(dominantCountryFlag(new Map([['FR', 8], ['BE', 2]])), '🇫🇷');
+  assert.equal(dominantCountryFlag(new Map([['GB', 3]])), '🇬🇧');
+  assert.equal(dominantCountryFlag(new Map([['RU', 4], ['DE', 4]])), '');
+  assert.equal(dominantCountryFlag(new Map()), '');
 });
