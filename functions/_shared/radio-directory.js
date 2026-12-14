@@ -91,7 +91,9 @@ async function fetchFromMirrors(pathWithQuery, fetcher = fetch, validateData = (
   const totalTimeoutMs = Number.isFinite(timeoutOptions.totalTimeoutMs)
     ? Math.max(1, timeoutOptions.totalTimeoutMs)
     : MIRROR_TOTAL_TIMEOUT_MS;
-  const deadline = Date.now() + totalTimeoutMs;
+  const deadline = Number.isFinite(timeoutOptions.deadlineAt)
+    ? timeoutOptions.deadlineAt
+    : Date.now() + totalTimeoutMs;
   for (const base of MIRRORS) {
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) break;
@@ -163,7 +165,10 @@ export async function handleStationsRequest(request, options = {}) {
   const fetcher = options.fetch || fetch;
   const mirrorTimeoutOptions = {
     perMirrorTimeoutMs: options.mirrorTimeoutMs,
-    totalTimeoutMs: options.mirrorTotalTimeoutMs
+    totalTimeoutMs: options.mirrorTotalTimeoutMs,
+    deadlineAt: Date.now() + (Number.isFinite(options.mirrorTotalTimeoutMs)
+      ? Math.max(1, options.mirrorTotalTimeoutMs)
+      : MIRROR_TOTAL_TIMEOUT_MS)
   };
   const fetchDirectory = (path, validate) => fetchFromMirrors(path, fetcher, validate, mirrorTimeoutOptions);
   const url = new URL(request.url);
