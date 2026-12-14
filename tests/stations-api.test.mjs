@@ -99,7 +99,7 @@ test('retries another mirror when the upstream JSON has the wrong endpoint shape
     if (seenUrls.length === 1) {
       return new Response(JSON.stringify({ unexpected: true }), { status: 200 });
     }
-    assert.match(String(url), /^https:\/\/de2\\.api\\.radio-browser\\.info\\//);
+    assert.equal(new URL(String(url)).hostname, 'de2.api.radio-browser.info');
     return new Response(JSON.stringify([{
       stationuuid: 'eeeeeeee-ffff-0000-1111-222222222222',
       name: 'Shape Fallback Radio',
