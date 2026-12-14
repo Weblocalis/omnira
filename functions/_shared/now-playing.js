@@ -72,6 +72,8 @@ async function fetchIcyResponse(startUrl, fetcher, signal) {
       }
       const safeNext = sanitizePublicUrl(resolved, { httpsOnly: false });
       if (!safeNext) return null;
+      // A secure stream must not be redirected to an unencrypted transport.
+      if (new URL(currentUrl).protocol === 'https:' && new URL(safeNext).protocol !== 'https:') return null;
       currentUrl = safeNext;
       continue;
     }
