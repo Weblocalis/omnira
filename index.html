@@ -260,45 +260,59 @@
 
 <aside id="ad-home-container" class="ad-slot-wrap home-section d-none" aria-label="Advertisement" data-i18n-aria-label="ads.label"></aside>
 
-<div id="home-explorer" class="home-section home-explorer d-none">
-  <div class="explorer-head">
-    <h2 class="section-title mb-0" data-i18n="home.explorer.title">Explore the Catalog</h2>
-    <div id="explorer-tabs" class="explorer-tabs" role="tablist" aria-label="Catalog categories" data-i18n-aria-label="home.explorer.aria">
-      <button id="tab-themes" type="button" class="explorer-tab is-active" role="tab" aria-selected="true" aria-controls="home-themes" data-tab="themes" data-i18n="home.explorer.themes">Activity</button>
-      <button id="tab-genres" type="button" class="explorer-tab" role="tab" aria-selected="false" aria-controls="home-genres" data-tab="genres" data-i18n="home.explorer.genres">Genres</button>
-      <button id="tab-countries" type="button" class="explorer-tab" role="tab" aria-selected="false" aria-controls="home-countries" data-tab="countries" data-i18n="home.explorer.countries">Countries</button>
-      <button id="tab-languages" type="button" class="explorer-tab" role="tab" aria-selected="false" aria-controls="home-languages" data-tab="languages" data-i18n="home.explorer.languages">Languages</button>
+<div id="home-explorer" class="home-section home-explorer d-none" aria-labelledby="h-explorer">
+  <header class="discovery-heading">
+    <div>
+      <p class="discovery-eyebrow mb-2" data-i18n="home.explorer.eyebrow">Find your sound</p>
+      <h2 id="h-explorer" class="section-title mb-2" data-i18n="home.explorer.title">Explore the catalog</h2>
+      <p class="discovery-intro mb-0" data-i18n="home.explorer.subtitle">Start with a mood, then explore music, countries and languages.</p>
     </div>
-  </div>
+  </header>
 
-  <section id="home-themes" class="explorer-panel d-none" role="tabpanel" aria-labelledby="tab-themes" tabindex="0" aria-hidden="true">
-    <h3 id="h-themes" class="visually-hidden" data-i18n="home.themes.title">Listen by Activity</h3>
+  <section id="home-themes" class="explorer-panel discovery-section discovery-moods d-none" aria-labelledby="h-themes">
+    <div class="discovery-section-head">
+      <div>
+        <h3 id="h-themes" class="discovery-title" data-i18n="home.themes.title">Listen by mood</h3>
+        <p class="discovery-description mb-0" data-i18n="home.themes.note">Choose what you want to feel or do.</p>
+      </div>
+    </div>
     <div id="themes-list" class="row g-2 row-cols-2 row-cols-md-3 row-cols-xl-4"></div>
   </section>
 
-  <section id="home-genres" class="explorer-panel is-tab-hidden d-none" role="tabpanel" aria-labelledby="tab-genres" tabindex="0" aria-hidden="true">
-    <div class="explorer-panel-meta">
-      <h3 id="h-genres" class="visually-hidden" data-i18n="home.genres.title">Explore by Genre</h3>
+  <section id="home-genres" class="explorer-panel discovery-section d-none" aria-labelledby="h-genres">
+    <div class="explorer-panel-meta discovery-section-head">
+      <div>
+        <h3 id="h-genres" class="discovery-title" data-i18n="home.genres.title">Explore by genre</h3>
+        <p class="discovery-description mb-0" data-i18n="home.genres.note">Go straight to the sound you love.</p>
+      </div>
       <button type="button" id="btn-toggle-genres" class="btn btn-sm btn-link text-muted-ui text-decoration-none d-none"></button>
     </div>
     <div id="genres-list" class="row g-2 row-cols-2 row-cols-md-3 row-cols-xl-4"></div>
   </section>
 
-  <section id="home-countries" class="explorer-panel is-tab-hidden d-none" role="tabpanel" aria-labelledby="tab-countries" tabindex="0" aria-hidden="true">
-    <div class="explorer-panel-meta">
-      <h3 id="h-countries" class="visually-hidden" data-i18n="home.countries.title">Explore by Country</h3>
-      <button type="button" id="btn-toggle-countries" class="btn btn-sm btn-link text-muted-ui text-decoration-none d-none"></button>
-    </div>
-    <div id="countries-list" class="row g-2 row-cols-2 row-cols-md-3 row-cols-xl-4"></div>
-  </section>
+  <div class="discovery-grid">
+    <section id="home-countries" class="explorer-panel discovery-section d-none" aria-labelledby="h-countries">
+      <div class="explorer-panel-meta discovery-section-head">
+        <div>
+          <h3 id="h-countries" class="discovery-title" data-i18n="home.countries.title">Explore by country</h3>
+          <p class="discovery-description mb-0" data-i18n="home.countries.note">Travel the world through local stations.</p>
+        </div>
+        <button type="button" id="btn-toggle-countries" class="btn btn-sm btn-link text-muted-ui text-decoration-none d-none"></button>
+      </div>
+      <div id="countries-list" class="row g-2 row-cols-2"></div>
+    </section>
 
-  <section id="home-languages" class="explorer-panel is-tab-hidden d-none" role="tabpanel" aria-labelledby="tab-languages" tabindex="0" aria-hidden="true">
-    <div class="explorer-panel-meta">
-      <h3 id="h-languages" class="visually-hidden" data-i18n="home.languages.title">Listen by Language</h3>
-      <button type="button" id="btn-toggle-languages" class="btn btn-sm btn-link text-muted-ui text-decoration-none d-none"></button>
-    </div>
-    <div id="languages-list" class="row g-2 row-cols-2 row-cols-md-3 row-cols-xl-4"></div>
-  </section>
+    <section id="home-languages" class="explorer-panel discovery-section d-none" aria-labelledby="h-languages">
+      <div class="explorer-panel-meta discovery-section-head">
+        <div>
+          <h3 id="h-languages" class="discovery-title" data-i18n="home.languages.title">Listen by language</h3>
+          <p class="discovery-description mb-0" data-i18n="home.languages.note">Find stations in a language you understand.</p>
+        </div>
+        <button type="button" id="btn-toggle-languages" class="btn btn-sm btn-link text-muted-ui text-decoration-none d-none"></button>
+      </div>
+      <div id="languages-list" class="row g-2 row-cols-2"></div>
+    </section>
+  </div>
 </div>
 
 <section id="home-guide" class="home-section home-guide" aria-labelledby="h-guide">
