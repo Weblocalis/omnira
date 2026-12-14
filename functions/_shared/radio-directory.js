@@ -81,7 +81,7 @@ export function normalizeRadioBrowserStation(item, { httpsOnly = true } = {}) {
   };
 }
 
-async function fetchFromMirrors(pathWithQuery, fetcher = fetch) {
+async function fetchFromMirrors(pathWithQuery, fetcher = fetch, validateData = (data) => data && typeof data === 'object') {
   let lastError = null;
   for (const base of MIRRORS) {
     const targetUrl = new URL(pathWithQuery, base);
@@ -94,8 +94,8 @@ async function fetchFromMirrors(pathWithQuery, fetcher = fetch) {
         lastError = new Error(`Upstream ${result.status}`);
         continue;
       }
-      if (!result.data || typeof result.data !== 'object') {
-        lastError = new Error('Upstream returned invalid JSON data');
+      if (!validateData(result.data)) {
+        lastError = new Error('Upstream returned an unexpected response shape');
         continue;
       }
       return result.data;
@@ -171,7 +171,7 @@ export async function handleStationsRequest(request, options = {}) {
       if (cache.stats && (Date.now() - cache.stats.ts) < STATS_TTL_MS) {
         return jsonResponse(cache.stats.payload, 200, 1800);
       }
-      const raw = await fetchFromMirrors('/json/stats', fetcher);
+      const raw = await fetchFromMirrors('/json/stats', fetcher, (data) => data && typeof data === 'object' && !Array.isArray(data));
       const payload = {
         stations: Math.max(0, Number(raw?.stations) || 0),
         countries: Math.max(0, Number(raw?.countries) || 0),
@@ -185,7 +185,7 @@ export async function handleStationsRequest(request, options = {}) {
       if (cache.countries && (Date.now() - cache.countries.ts) < COUNTRIES_TTL_MS) {
         return jsonResponse(cache.countries.payload, 200, 3600);
       }
-      const raw = await fetchFromMirrors('/json/countries?order=stationcount&reverse=true&hidebroken=true', fetcher);
+      const raw = await fetchFromMirrors('/json/countries?order=stationcount&reverse=true&hidebroken=true', fetcher, Array.isArray);
       const seen = new Set();
       const countries = [];
       if (Array.isArray(raw)) {
@@ -210,7 +210,7 @@ export async function handleStationsRequest(request, options = {}) {
       if (!/^[0-9a-zA-Z_-]{8,64}$/.test(rawUuid)) {
         return jsonResponse({ error: 'invalid_uuid' }, 400);
       }
-      const raw = await fetchFromMirrors(`/json/stations/byuuid/${encodeURIComponent(rawUuid)}`, fetcher);
+      const raw = await fetchFromMirrors(`/json/stations/byuuid/${encodeURIComponent(rawUuid)}`, fetcher, Array.isArray);
       const item = Array.isArray(raw) ? raw[0] : null;
       const station = normalizeRadioBrowserStation(item, { httpsOnly: false });
       if (!station) return jsonResponse({ error: 'station_not_found' }, 404);
@@ -283,7 +283,7 @@ export async function handleStationsRequest(request, options = {}) {
       return '/json/stations/search?' + sp.toString();
     };
 
-    const primaryRaw = await fetchFromMirrors(buildQuery(), fetcher);
+    const primaryRaw = await fetchFromMirrors(buildQuery(), fetcher, Array.isArray);
     const merged = [];
     const seenIds = new Set();
     const seenStreams = new Set();
@@ -304,7 +304,7 @@ export async function handleStationsRequest(request, options = {}) {
 
     if (q && offset === 0 && merged.length < 8 && !tag) {
       try {
-        const tagFallback = await fetchFromMirrors(buildQuery({ name: '', tag: q.toLowerCase() }), fetcher);
+        const tagFallback = await fetchFromMirrors(buildQuery({ name: '', tag: q.toLowerCase() }), fetcher, Array.isArray);
         collect(tagFallback);
       } catch (e) { /* secondary tag lookup is optional */ }
     }
