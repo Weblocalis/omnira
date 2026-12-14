@@ -120,6 +120,43 @@ test('enforces the maximum number of public redirects', async () => {
   assert.equal(calls, 3);
 });
 
+test('handles oversized upstream chunks without retaining bytes beyond the read budget', async () => {
+  clearNowPlayingCache();
+  const metaint = 512;
+  const meta = new TextEncoder().encode("StreamTitle='Bounded Stream';");
+  const paddedLength = Math.ceil(meta.length / 16) * 16;
+  const frame = new Uint8Array(400 * 1024);
+  frame[metaint] = paddedLength / 16;
+  frame.set(meta, metaint + 1);
+  const mockFetch = async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(frame);
+      controller.close();
+    }
+  }), { headers: { 'icy-metaint': String(metaint) } });
+  const res = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent('https://radio.example.org/large-chunk.mp3')),
+    { fetch: mockFetch }
+  );
+  assert.equal((await res.json()).title, 'Bounded Stream');
+});
+
+test('aborts an upstream request when the now-playing timeout expires', async () => {
+  clearNowPlayingCache();
+  let signal;
+  const mockFetch = (_url, init) => new Promise((resolve, reject) => {
+    signal = init.signal;
+    signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+  });
+  const res = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent('https://radio.example.org/slow.mp3')),
+    { fetch: mockFetch, timeoutMs: 5 }
+  );
+  assert.equal(signal.aborted, true);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).title, '');
+});
+
 test('reads ICY StreamTitle from icy-metaint audio stream and caches result', async () => {
   clearNowPlayingCache();
   const metaint = 512;
