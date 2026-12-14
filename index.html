@@ -31,6 +31,7 @@
 
   <!-- Bootstrap 5.3.3 and a Bootstrap Icons 1.11.3 subset, self-hosted (no third-party CDN, works offline) -->
   <link rel="preload" href="assets/vendor/bootstrap-icons-1.11.3/bootstrap-icons-subset.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/images/hero-acoustic.jpg" as="image" fetchpriority="high">
   <link rel="stylesheet" href="assets/vendor/bootstrap-5.3.3/bootstrap.min.css">
   <link rel="stylesheet" href="assets/vendor/bootstrap-icons-1.11.3/bootstrap-icons-subset.css">
   <link rel="stylesheet" href="assets/css/style.css">
@@ -160,7 +161,7 @@
 
       <section id="home-hero" class="home-hero d-none" aria-labelledby="h-hero">
         <div class="home-hero-media" aria-hidden="true">
-          <img src="assets/images/hero-acoustic.jpg" alt="" loading="lazy" decoding="async" fetchpriority="low" referrerpolicy="no-referrer">
+          <img src="assets/images/hero-acoustic.jpg" alt="" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer">
         </div>
         <div class="home-hero-main">
           <p id="hero-kicker" class="home-hero-kicker mb-1"></p>
