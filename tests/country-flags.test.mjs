@@ -7,25 +7,20 @@ const regionStart = appSource.indexOf('  function ensureRegionMap()');
 const regionEnd = appSource.indexOf('  function localizedRegionName', regionStart);
 const flagStart = appSource.indexOf('  function countryFlag', regionEnd);
 const flagEnd = appSource.indexOf('  function formatStationCountry', flagStart);
-const dominantStart = appSource.indexOf('  function dominantCountryFlag', flagEnd);
-const dominantEnd = appSource.indexOf('  function formatStationCountry', dominantStart);
 
 assert.ok(regionStart >= 0 && regionEnd > regionStart, 'country region helpers must exist');
 assert.ok(flagStart >= 0 && flagEnd > flagStart, 'country flag helper must exist');
-assert.ok(dominantStart >= 0 && dominantEnd > dominantStart, 'dominant language flag helper must exist');
 
 const regionHelpers = appSource.slice(regionStart, regionEnd);
 const flagHelper = appSource.slice(flagStart, flagEnd);
-const dominantHelper = appSource.slice(dominantStart, dominantEnd);
 const normalize = (value) => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-const { countryCodeFor, countryFlag } = new Function(
+const { countryCodeFor, countryFlag, dominantCountryFlag } = new Function(
   'normalize',
   'state',
   'UNSPECIFIED',
   `let regionByName = null;
    ${regionHelpers}
    ${flagHelper}
-   ${dominantHelper}
    return { countryCodeFor, countryFlag, dominantCountryFlag };`
 )(normalize, { worldCountries: [] }, '__unspecified__');
 
