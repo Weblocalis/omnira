@@ -343,6 +343,7 @@ export async function handleStationsRequest(request, options = {}) {
       stations: merged.slice(0, limit),
       offset,
       limit,
+      nextOffset: offset + (Array.isArray(primaryRaw) ? primaryRaw.length : 0),
       hasMore: Array.isArray(primaryRaw) && primaryRaw.length >= fetchLimit
     };
     setSearchCache(cacheKey, payload);
