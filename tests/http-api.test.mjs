@@ -73,20 +73,18 @@ test('cancels bodies from non-successful upstream responses without parsing them
 
 
 test('aborts while reading a response body that stalls after headers', async () => {
-  let signal;
-  const pendingBody = new ReadableStream({
-    start(controller) {
-      signal.addEventListener('abort', () => {
-        controller.error(signal.reason);
-      }, { once: true });
-    }
-  });
-
   await assert.rejects(
     fetchJsonWithTimeout('https://upstream.example/slow-body', {
       timeoutMs: 15,
       fetch: async (_url, options) => {
-        signal = options.signal;
+        const signal = options.signal;
+        const pendingBody = new ReadableStream({
+          start(controller) {
+            signal.addEventListener('abort', () => {
+              controller.error(signal.reason);
+            }, { once: true });
+          }
+        });
         return new Response(pendingBody, {
           status: 200,
           headers: { 'Content-Type': 'application/json' }
