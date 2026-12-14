@@ -2867,3 +2867,76 @@ main.container {
   #home-view .station-card,
   #home-view .home-hero-actions .btn { transition: none; }
 }
+
+
+/* Shared masthead: align navigation and search with the new home identity. */
+.app-header {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border-bottom-color: var(--home-line, var(--border));
+  box-shadow: 0 8px 28px rgba(0,0,0,.06);
+}
+.header-brand { gap: .7rem; }
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: .85rem;
+  color: #092238;
+  border: 0;
+  background: linear-gradient(145deg, #9be4ff, #55b8ee);
+  box-shadow: 0 5px 18px rgba(85,184,238,.22);
+}
+.header-brand h1 { font-size: 1.08rem; letter-spacing: -.045em; }
+.search-group {
+  max-width: 430px;
+  min-width: 150px;
+}
+.search-group .input-group-text,
+.search-group .form-control,
+.search-group .btn {
+  min-height: 44px;
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--surface);
+}
+.search-group .input-group-text {
+  padding-inline: .9rem .35rem;
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+  color: var(--muted);
+}
+.search-group .form-control {
+  border-left: 0;
+  border-right: 0;
+  box-shadow: none;
+  font-size: .88rem;
+}
+.search-group .form-control::placeholder { color: var(--muted); opacity: .85; }
+.search-group #btn-clear-search {
+  border-left: 0;
+  border-radius: 0 999px 999px 0;
+}
+.top-nav { gap: .35rem; margin-left: .35rem; }
+.top-nav-link {
+  min-height: 40px;
+  padding: .45rem .8rem;
+  border: 0;
+  border-radius: 999px;
+  font-size: .84rem;
+}
+.top-nav-link[aria-current="page"] {
+  color: var(--text);
+  background: var(--accent-glow);
+}
+.header-actions .btn-icon {
+  border-radius: 50%;
+  border-color: var(--border);
+  background: var(--surface);
+}
+@media (max-width: 767.98px) {
+  .app-header .container { padding-block: .55rem !important; }
+  .header-inner { gap: .55rem; }
+  .brand-mark { width: 36px; height: 36px; }
+  .search-group { flex: 1 1 auto; }
+  .header-actions { gap: .25rem; }
+  .header-actions .btn-icon { width: 40px; height: 40px; }
+}
