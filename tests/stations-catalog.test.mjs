@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(ROOT, 'assets/js/stations.js'), 'utf8');
 const window = {};
-vm.runInNewContext(source, { window, Object, Array, String });
+vm.runInNewContext(source, { window, Object, Array, String, URL });
 
 const stations = window.STATIONS;
 
