@@ -395,7 +395,8 @@
       ['iran', 'IR'], ['islamic republic of iran', 'IR'],
       ['vietnam', 'VN'], ['viet nam', 'VN'],
       ['taiwan', 'TW'], ['syria', 'SY'], ['venezuela', 'VE'], ['bolivia', 'BO']
-    ].forEach(([k, v]) => { if (!regionByName.has(k)) regionByName.set(k, v); });
+    // Explicit aliases must override Intl aliases such as FX, UK and SU.
+    ].forEach(([k, v]) => { regionByName.set(k, v); });
     return regionByName;
   }
 
