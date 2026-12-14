@@ -202,6 +202,7 @@
     worldLoading: false,
     worldError: false,
     worldHasMore: false,
+    worldNextOffset: 0,
     worldQueryKey: '',
     favorites: new Set(),
     filters: { query: '', country: ALL, language: ALL, genre: ALL, theme: '', family: '' },
@@ -1146,11 +1147,12 @@
     }
 
     const requestId = ++worldRequestId;
-    const offset = append ? state.worldResults.length : 0;
+    const offset = append ? state.worldNextOffset : 0;
     if (!append) {
       state.worldQueryKey = key;
       state.worldResults = [];
       state.worldHasMore = false;
+      state.worldNextOffset = 0;
     }
     state.worldLoading = true;
     state.worldError = false;
@@ -1186,6 +1188,9 @@
         state.worldResults = incoming.map((s) => state.byId.get(s.id) || s);
       }
       state.worldHasMore = !!body.hasMore;
+      state.worldNextOffset = Number.isSafeInteger(body.nextOffset) && body.nextOffset >= offset
+        ? body.nextOffset
+        : offset + incoming.length;
       state.worldLoading = false;
       state.worldError = false;
       if (!append && incoming.length > 0 && !hasActiveCatalogFilters()) {
