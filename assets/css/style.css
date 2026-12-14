@@ -2535,3 +2535,35 @@ main.container {
     transition: none;
   }
 }
+
+
+/* Keyboard accessibility: visible shortcut to the main content */
+.skip-link {
+  position: fixed;
+  top: .75rem;
+  left: .75rem;
+  z-index: 2000;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: .65rem 1rem;
+  border: 2px solid var(--accent);
+  border-radius: .75rem;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+  transform: translateY(calc(-100% - 1rem));
+  transition: transform .16s ease;
+}
+.skip-link:focus {
+  color: var(--text);
+  transform: translateY(0);
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+#main-content:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  .skip-link { transition: none; }
+}
