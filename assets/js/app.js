@@ -3327,10 +3327,12 @@
   /* Raccourcis clavier (ordinateur) */
   document.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const tag = document.activeElement && document.activeElement.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (document.activeElement && document.activeElement.isContentEditable)) {
-      return;
-    }
+
+    const target = e.target;
+    if (target instanceof Element && target.closest(
+      'input, textarea, select, button, a, [role="button"], [role="tab"], [contenteditable="true"], [data-bs-toggle]'
+    )) return;
+    if (document.querySelector('.modal.show, .offcanvas.show')) return;
     if (e.key === '/' ) {
       e.preventDefault();
       el.search.focus();
