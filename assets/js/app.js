@@ -1519,51 +1519,26 @@
   }
 
   function fillCollapsibleCategory(listEl, toggleBtn, cards, limit, expandedKey) {
-    const metaBar = toggleBtn && toggleBtn.parentElement && toggleBtn.parentElement.classList.contains('explorer-panel-meta')
-      ? toggleBtn.parentElement : null;
     if (!toggleBtn || cards.length <= limit) {
       fillSection(listEl, cards);
       if (toggleBtn) toggleBtn.classList.add('d-none');
-      if (metaBar) metaBar.classList.add('d-none');
       return;
     }
     const expanded = !!state.expanded[expandedKey];
     fillSection(listEl, expanded ? cards : cards.slice(0, limit));
     toggleBtn.classList.remove('d-none');
-    if (metaBar) metaBar.classList.remove('d-none');
     toggleBtn.setAttribute('aria-expanded', String(expanded));
     toggleBtn.textContent = expanded ? tr('home.showLess') : tr('home.showAll', { n: I18N.number(cards.length) });
   }
 
-  function applyExplorerTab(tabKey) {
-    const entries = [
-      { key: 'themes', tab: el.tabThemes, panel: el.homeThemes },
-      { key: 'genres', tab: el.tabGenres, panel: el.homeGenres },
-      { key: 'countries', tab: el.tabCountries, panel: el.homeCountries },
-      { key: 'languages', tab: el.tabLanguages, panel: el.homeLanguages }
-    ];
-    const available = entries.filter((e) => e.panel && !e.panel.classList.contains('d-none'));
-    if (!available.length) {
-      if (el.homeExplorer) el.homeExplorer.classList.add('d-none');
-      return;
-    }
-    if (el.homeExplorer) el.homeExplorer.classList.remove('d-none');
-    const active = available.find((e) => e.key === tabKey) || available[0];
-    state.explorerTab = active.key;
-    entries.forEach((e) => {
-      const hasItems = !!e.panel && !e.panel.classList.contains('d-none');
-      const isActive = e.key === active.key;
-      if (e.tab) {
-        e.tab.classList.toggle('d-none', !hasItems);
-        e.tab.classList.toggle('is-active', isActive);
-        e.tab.setAttribute('aria-selected', String(isActive));
-        e.tab.tabIndex = isActive && hasItems ? 0 : -1;
-      }
-      if (e.panel) {
-        e.panel.classList.toggle('is-tab-hidden', !isActive);
-        e.panel.setAttribute('aria-hidden', String(!isActive || !hasItems));
-        e.panel.tabIndex = 0;
-      }
+  function applyExplorerTab() {
+    const panels = [el.homeThemes, el.homeGenres, el.homeCountries, el.homeLanguages];
+    const hasItems = panels.some((panel) => panel && !panel.classList.contains('d-none'));
+    if (el.homeExplorer) el.homeExplorer.classList.toggle('d-none', !hasItems);
+    panels.forEach((panel) => {
+      if (!panel) return;
+      panel.classList.remove('is-tab-hidden');
+      panel.setAttribute('aria-hidden', String(panel.classList.contains('d-none')));
     });
   }
 
@@ -1626,7 +1601,7 @@
       .map(([k, n]) => makeCategoryCard({ icon: k === INSTRUMENTAL_KEY ? 'bi-music-note-beamed' : 'bi-translate',
         title: langLabel(k), lines: [count(n)], patch: { language: k } }));
     fillCollapsibleCategory(el.languages, el.btnToggleLanguages, langCards, CATEGORY_CAPS.languages, 'languages');
-    applyExplorerTab(state.explorerTab);
+    applyExplorerTab();
   }
 
   function renderHome() {
