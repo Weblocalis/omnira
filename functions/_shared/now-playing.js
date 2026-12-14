@@ -146,8 +146,12 @@ export async function handleNowPlayingRequest(request, options = {}) {
     while (totalBytes < neededBytes && totalBytes < MAX_READ_BYTES) {
       const { value, done } = await reader.read();
       if (done || !value || value.length === 0) break;
-      chunks.push(value);
-      totalBytes += value.length;
+      // Never retain an upstream chunk larger than the endpoint's read budget.
+      const availableBytes = MAX_READ_BYTES - totalBytes;
+      const boundedChunk = value.length > availableBytes ? value.slice(0, availableBytes) : value;
+      if (boundedChunk.length === 0) break;
+      chunks.push(boundedChunk);
+      totalBytes += boundedChunk.length;
 
       if (!headerParsed && totalBytes >= metaint + 1) {
         const snapshot = combine();
@@ -159,6 +163,10 @@ export async function handleNowPlayingRequest(request, options = {}) {
           setCached(target, payload);
           return jsonResponse(payload, 200, 15);
         }
+      }
+      if (boundedChunk.length < value.length) {
+        try { reader.cancel().catch(() => {}); } catch (e) { /* stream already closed */ }
+        break;
       }
     }
 
@@ -177,7 +185,7 @@ export async function handleNowPlayingRequest(request, options = {}) {
   } finally {
     clearTimeout(timer);
     if (reader) {
-      try { await reader.cancel(); } catch (e) { /* already closed */ }
+      try { reader.cancel().catch(() => {}); } catch (e) { /* already closed */ }
     }
   }
 }
