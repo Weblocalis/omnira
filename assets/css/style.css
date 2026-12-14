@@ -1754,3 +1754,394 @@ body::before {
     overflow-wrap: anywhere;
   }
 }
+
+/* ===== Omnira frontend polish: visual hierarchy and responsive ergonomics ===== */
+:root {
+  --content-gutter: clamp(1rem, 2.4vw, 1.75rem);
+  --section-space: clamp(1.65rem, 3vw, 2.6rem);
+}
+
+main.container {
+  padding-inline: var(--content-gutter);
+}
+
+.app-header {
+  z-index: 1020;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .08);
+}
+
+.header-inner {
+  min-height: 48px;
+}
+
+.header-brand {
+  gap: .7rem;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: .8rem;
+  box-shadow: 0 5px 16px var(--accent-glow);
+}
+
+.header-brand h1 {
+  letter-spacing: -.035em;
+}
+
+.search-group {
+  min-height: 44px;
+}
+
+.search-group .form-control {
+  color: var(--text);
+}
+
+.search-group .form-control::placeholder {
+  color: var(--muted);
+  opacity: .85;
+}
+
+.home-hero {
+  isolation: isolate;
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
+  box-shadow: 0 16px 42px rgba(0, 0, 0, .12), var(--card-shadow);
+}
+
+.home-hero-main {
+  gap: .45rem;
+}
+
+.home-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  font-size: .72rem;
+}
+
+.home-hero-title {
+  max-width: 17ch;
+  letter-spacing: -.045em;
+}
+
+.home-hero-sub {
+  max-width: 58ch;
+  line-height: 1.65;
+}
+
+.home-spotlight {
+  min-height: 190px;
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border-strong));
+}
+
+.home-section {
+  margin-bottom: var(--section-space);
+}
+
+.section-head {
+  margin-bottom: 1rem;
+}
+
+.section-title {
+  letter-spacing: -.025em;
+}
+
+.station-card,
+.cat-card,
+.guide-card,
+.guide-faq {
+  border-color: var(--border);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, .08);
+}
+
+.station-card {
+  min-height: 78px;
+}
+
+.station-main {
+  min-height: 76px;
+}
+
+.station-name {
+  line-height: 1.3;
+}
+
+.station-meta {
+  line-height: 1.45;
+}
+
+.station-action {
+  margin-inline: .2rem .35rem;
+}
+
+.cat-card {
+  padding: .65rem;
+}
+
+.cat-card .cat-icon {
+  width: 46px;
+  height: 46px;
+}
+
+.catalog-toolbar {
+  border-color: var(--border);
+}
+
+#filters .form-select,
+.sort-select {
+  min-height: 46px;
+}
+
+#btn-reset {
+  min-height: 46px;
+}
+
+#active-chips .chip {
+  min-height: 38px;
+}
+
+.catalog-meta-bar {
+  padding-block: .15rem;
+}
+
+.player {
+  z-index: 1040;
+  border-top-color: color-mix(in srgb, var(--accent) 20%, var(--border-strong));
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, .18);
+}
+
+.player-station-btn {
+  min-height: 52px;
+}
+
+.player-station-btn:focus-visible,
+.station-main:focus-visible,
+.station-action:focus-visible,
+.cat-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.now-playing-sheet .offcanvas-header,
+.settings-panel .offcanvas-header {
+  padding: 1rem clamp(1rem, 3vw, 1.5rem);
+}
+
+.now-playing-sheet .offcanvas-title,
+.settings-panel .offcanvas-title {
+  font-weight: 750;
+  letter-spacing: -.025em;
+}
+
+.guide-card,
+.guide-faq {
+  padding: 1.1rem 1.2rem;
+}
+
+.guide-card h3 {
+  letter-spacing: -.015em;
+}
+
+.legal-links {
+  padding-top: .75rem;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 767.98px) {
+  main.container {
+    padding-top: 1.15rem !important;
+  }
+
+  .app-header .container {
+    padding-block: .55rem !important;
+  }
+
+  .header-inner {
+    row-gap: .6rem;
+  }
+
+  .home-hero {
+    padding: 1.15rem;
+  }
+
+  .home-hero-title {
+    max-width: 15ch;
+  }
+
+  .home-spotlight {
+    min-height: 170px;
+  }
+
+  .home-station-rail > .col {
+    flex-basis: min(86%, 340px);
+  }
+
+  .explorer-head {
+    gap: .65rem;
+  }
+
+  .explorer-tabs {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .catalog-toolbar {
+    padding: .75rem;
+    border: 1px solid var(--border);
+    border-radius: .9rem;
+    background: var(--surface);
+  }
+
+  .catalog-meta-bar {
+    gap: .6rem;
+  }
+
+  .player {
+    padding-top: .5rem;
+  }
+
+  .player-station-btn {
+    min-height: 48px;
+  }
+
+  .legal-links {
+    margin-top: 1.25rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  main.container {
+    padding-inline: .9rem;
+  }
+
+  .header-brand h1 {
+    font-size: 1.08rem;
+  }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+  }
+
+  .home-hero {
+    padding: 1rem;
+    border-radius: 1rem;
+  }
+
+  .home-hero-title {
+    font-size: clamp(1.65rem, 8vw, 2.1rem);
+  }
+
+  .home-hero-sub {
+    font-size: .9rem;
+  }
+
+  .home-hero-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-hero-actions .btn {
+    min-height: 48px;
+  }
+
+  .section-title {
+    font-size: 1.08rem;
+  }
+
+  .station-card {
+    border-radius: .85rem;
+  }
+
+  .station-main {
+    min-height: 72px;
+  }
+
+  .station-action {
+    width: 44px;
+    height: 44px;
+  }
+
+  .catalog-meta-bar > div:first-child {
+    min-height: 36px;
+  }
+
+  .catalog-sort-wrap {
+    flex-basis: 100%;
+  }
+
+  .player .container {
+    padding-inline: .75rem;
+  }
+
+  .player-grid {
+    gap: .25rem .4rem;
+  }
+
+  .player-station-btn {
+    gap: .5rem;
+  }
+
+  #player-name {
+    font-size: .9rem;
+  }
+
+  .player-meta {
+    font-size: .7rem;
+    -webkit-line-clamp: 1;
+  }
+
+  .footer-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem .8rem;
+  }
+
+  .footer-nav .list-inline-item {
+    margin: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  .home-hero {
+    padding: clamp(1.5rem, 3vw, 2.25rem);
+  }
+
+  .home-spotlight {
+    min-height: 220px;
+  }
+
+  .station-card {
+    min-height: 82px;
+  }
+
+  .guide-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  main.container {
+    padding-top: 1.75rem !important;
+  }
+
+  .home-hero {
+    min-height: 320px;
+  }
+
+  .station-card {
+    min-height: 86px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hero,
+  .home-spotlight,
+  .station-card,
+  .cat-card,
+  .player {
+    scroll-behavior: auto;
+    transition-duration: .01ms !important;
+  }
+}
