@@ -13,7 +13,7 @@ assert.ok(flagStart >= 0 && flagEnd > flagStart, 'country flag helper must exist
 
 const regionHelpers = appSource.slice(regionStart, regionEnd);
 const flagHelper = appSource.slice(flagStart, flagEnd);
-const normalize = (value) => String(value || '').normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase().trim();
+const normalize = (value) => String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const { countryCodeFor, countryFlag } = new Function(
   'normalize',
   'state',
