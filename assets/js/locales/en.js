@@ -5,6 +5,7 @@
  * Plural keys come in .one / .other (and more when the language needs them, see Intl.PluralRules).
  */
 I18N.register('en', { nativeName: 'English' }, {
+  'a11y.skipToContent': 'Skip to main content',
   'app.name': 'Omnira',
   'meta.title': 'Omnira - Your World of Radio.',
   'meta.description': 'Discover Omnira, your international radio player. Listen to radio stations from around the world, explore music genres and languages, and enjoy your favorite stations in one place.',
