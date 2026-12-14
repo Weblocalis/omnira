@@ -58,6 +58,39 @@ test('normalizes valid public HTTPS station and strips unsafe/private URLs', () 
   }
 });
 
+
+test('falls back to the next mirror when an upstream returns invalid JSON', async () => {
+  clearRadioDirectoryCache();
+  const seenUrls = [];
+  const mockFetch = async (url) => {
+    seenUrls.push(String(url));
+    if (seenUrls.length === 1) {
+      return new Response('not-json', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    assert.match(String(url), /^https:\/\/de2\.api\.radio-browser\.info\//);
+    return new Response(JSON.stringify([
+      {
+        stationuuid: 'dddddddd-eeee-ffff-0000-111111111111',
+        name: 'Mirror Fallback Radio',
+        country: 'France',
+        countrycode: 'FR',
+        url_resolved: 'https://fallback.example.fr/live.mp3',
+        lastcheckok: 1
+      }
+    ]), { status: 200 });
+  };
+
+  const res = await handleStationsRequest(
+    new Request('http://localhost/api/stations?limit=5'),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.stations.length, 1);
+  assert.equal(body.stations[0].name, 'Mirror Fallback Radio');
+  assert.equal(seenUrls.length, 2);
+});
+
 test('returns normalized stations from search endpoint and validates mode', async () => {
   clearRadioDirectoryCache();
   const seenUrls = [];

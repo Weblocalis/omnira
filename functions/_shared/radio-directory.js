@@ -94,6 +94,10 @@ async function fetchFromMirrors(pathWithQuery, fetcher = fetch) {
         lastError = new Error(`Upstream ${result.status}`);
         continue;
       }
+      if (!result.data || typeof result.data !== 'object') {
+        lastError = new Error('Upstream returned invalid JSON data');
+        continue;
+      }
       return result.data;
     } catch (err) {
       lastError = err;
