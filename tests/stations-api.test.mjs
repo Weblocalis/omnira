@@ -91,6 +91,35 @@ test('falls back to the next mirror when an upstream returns invalid JSON', asyn
   assert.equal(seenUrls.length, 2);
 });
 
+test('moves to the next mirror after a per-mirror timeout', async () => {
+  clearRadioDirectoryCache();
+  const seenUrls = [];
+  const mockFetch = (url, init) => {
+    seenUrls.push(String(url));
+    if (seenUrls.length === 1) {
+      return new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      });
+    }
+    assert.equal(new URL(String(url)).hostname, 'de2.api.radio-browser.info');
+    return Promise.resolve(new Response(JSON.stringify([{
+      stationuuid: 'ffffffff-0000-1111-2222-333333333333',
+      name: 'Timeout Fallback Radio',
+      url_resolved: 'https://timeout-fallback.example/live.mp3',
+      lastcheckok: 1
+    }]), { status: 200 }));
+  };
+
+  const res = await handleStationsRequest(
+    new Request('http://localhost/api/stations?limit=5'),
+    { fetch: mockFetch, mirrorTimeoutMs: 15, mirrorTotalTimeoutMs: 250 }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.stations[0].name, 'Timeout Fallback Radio');
+  assert.equal(seenUrls.length, 2);
+});
+
 test('retries another mirror when the upstream JSON has the wrong endpoint shape', async () => {
   clearRadioDirectoryCache();
   const seenUrls = [];
