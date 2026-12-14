@@ -11,6 +11,8 @@ const COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
 const STATS_TTL_MS = 60 * 60 * 1000;
 const SEARCH_TTL_MS = 5 * 60 * 1000;
 const SEARCH_CACHE_MAX = 80;
+const MIRROR_TIMEOUT_MS = 3500;
+const MIRROR_TOTAL_TIMEOUT_MS = 9000;
 
 const cache = {
   countries: null,
@@ -81,14 +83,26 @@ export function normalizeRadioBrowserStation(item, { httpsOnly = true } = {}) {
   };
 }
 
-async function fetchFromMirrors(pathWithQuery, fetcher = fetch, validateData = (data) => data && typeof data === 'object') {
+async function fetchFromMirrors(pathWithQuery, fetcher = fetch, validateData = (data) => data && typeof data === 'object', timeoutOptions = {}) {
   let lastError = null;
+  const perMirrorTimeoutMs = Number.isFinite(timeoutOptions.perMirrorTimeoutMs)
+    ? Math.max(1, timeoutOptions.perMirrorTimeoutMs)
+    : MIRROR_TIMEOUT_MS;
+  const totalTimeoutMs = Number.isFinite(timeoutOptions.totalTimeoutMs)
+    ? Math.max(1, timeoutOptions.totalTimeoutMs)
+    : MIRROR_TOTAL_TIMEOUT_MS;
+  const deadline = Number.isFinite(timeoutOptions.deadlineAt)
+    ? timeoutOptions.deadlineAt
+    : Date.now() + totalTimeoutMs;
   for (const base of MIRRORS) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
     const targetUrl = new URL(pathWithQuery, base);
     try {
       const result = await fetchJsonWithTimeout(targetUrl.toString(), {
         fetch: fetcher,
-        headers: { 'User-Agent': 'OmniraRadio/1.0 (+https://omnira-88c.pages.dev)' }
+        headers: { 'User-Agent': 'OmniraRadio/1.0 (+https://omnira-88c.pages.dev)' },
+        timeoutMs: Math.min(perMirrorTimeoutMs, remainingMs)
       });
       if (!result.ok) {
         lastError = new Error(`Upstream ${result.status}`);
@@ -149,6 +163,14 @@ export function scoreStationQuality(st, { dataSaver = false } = {}) {
 
 export async function handleStationsRequest(request, options = {}) {
   const fetcher = options.fetch || fetch;
+  const mirrorTimeoutOptions = {
+    perMirrorTimeoutMs: options.mirrorTimeoutMs,
+    totalTimeoutMs: options.mirrorTotalTimeoutMs,
+    deadlineAt: Date.now() + (Number.isFinite(options.mirrorTotalTimeoutMs)
+      ? Math.max(1, options.mirrorTotalTimeoutMs)
+      : MIRROR_TOTAL_TIMEOUT_MS)
+  };
+  const fetchDirectory = (path, validate) => fetchFromMirrors(path, fetcher, validate, mirrorTimeoutOptions);
   const url = new URL(request.url);
   const params = url.searchParams;
   const mode = cleanText(params.get('mode') || 'search', 20).toLowerCase();
@@ -171,7 +193,7 @@ export async function handleStationsRequest(request, options = {}) {
       if (cache.stats && (Date.now() - cache.stats.ts) < STATS_TTL_MS) {
         return jsonResponse(cache.stats.payload, 200, 1800);
       }
-      const raw = await fetchFromMirrors('/json/stats', fetcher, (data) => data && typeof data === 'object' && !Array.isArray(data));
+      const raw = await fetchDirectory('/json/stats', (data) => data && typeof data === 'object' && !Array.isArray(data));
       const payload = {
         stations: Math.max(0, Number(raw?.stations) || 0),
         countries: Math.max(0, Number(raw?.countries) || 0),
@@ -185,7 +207,7 @@ export async function handleStationsRequest(request, options = {}) {
       if (cache.countries && (Date.now() - cache.countries.ts) < COUNTRIES_TTL_MS) {
         return jsonResponse(cache.countries.payload, 200, 3600);
       }
-      const raw = await fetchFromMirrors('/json/countries?order=stationcount&reverse=true&hidebroken=true', fetcher, Array.isArray);
+      const raw = await fetchDirectory('/json/countries?order=stationcount&reverse=true&hidebroken=true', Array.isArray);
       const seen = new Set();
       const countries = [];
       if (Array.isArray(raw)) {
@@ -210,7 +232,7 @@ export async function handleStationsRequest(request, options = {}) {
       if (!/^[0-9a-zA-Z_-]{8,64}$/.test(rawUuid)) {
         return jsonResponse({ error: 'invalid_uuid' }, 400);
       }
-      const raw = await fetchFromMirrors(`/json/stations/byuuid/${encodeURIComponent(rawUuid)}`, fetcher, Array.isArray);
+      const raw = await fetchDirectory(`/json/stations/byuuid/${encodeURIComponent(rawUuid)}`, Array.isArray);
       const item = Array.isArray(raw) ? raw[0] : null;
       const station = normalizeRadioBrowserStation(item, { httpsOnly: false });
       if (!station) return jsonResponse({ error: 'station_not_found' }, 404);
@@ -283,7 +305,7 @@ export async function handleStationsRequest(request, options = {}) {
       return '/json/stations/search?' + sp.toString();
     };
 
-    const primaryRaw = await fetchFromMirrors(buildQuery(), fetcher, Array.isArray);
+    const primaryRaw = await fetchDirectory(buildQuery(), Array.isArray);
     const merged = [];
     const seenIds = new Set();
     const seenStreams = new Set();
@@ -304,7 +326,7 @@ export async function handleStationsRequest(request, options = {}) {
 
     if (q && offset === 0 && merged.length < 8 && !tag) {
       try {
-        const tagFallback = await fetchFromMirrors(buildQuery({ name: '', tag: q.toLowerCase() }), fetcher, Array.isArray);
+        const tagFallback = await fetchDirectory(buildQuery({ name: '', tag: q.toLowerCase() }), Array.isArray);
         collect(tagFallback);
       } catch (e) { /* secondary tag lookup is optional */ }
     }
