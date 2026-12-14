@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   clearNowPlayingCache,
   handleNowPlayingRequest,
-  parseIcyStreamTitle
+  parseIcyStreamTitle,
+  sanitizePublicUrl
 } from '../functions/_shared/now-playing.js';
 
 test('parseIcyStreamTitle extracts valid titles and filters placeholder strings', () => {
