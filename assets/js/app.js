@@ -1240,18 +1240,7 @@
     const ico = document.createElement('span');
     ico.className = 'cat-icon' + (opts.flag ? ' cat-flag' : '');
     ico.setAttribute('aria-hidden', 'true');
-    if (opts.flagCode === 'FR') {
-      ico.classList.add('cat-flag-fr');
-      ['blue', 'white', 'red'].forEach((color) => {
-        const stripe = document.createElement('span');
-        stripe.className = 'cat-flag-fr-' + color;
-        ico.appendChild(stripe);
-      });
-    } else if (opts.flag) {
-      ico.textContent = opts.flag;
-    } else {
-      ico.appendChild(icon(opts.icon));
-    }
+    if (opts.flag) ico.textContent = opts.flag; else ico.appendChild(icon(opts.icon));
     const txt = document.createElement('span');
     txt.className = 'min-w-0';
     const title = document.createElement('span');
@@ -1602,7 +1591,6 @@
       .map((item) => makeCategoryCard({
         icon: 'bi-geo-alt-fill',
         flag: countryFlag(item.key),
-        flagCode: countryCodeFor(item.key),
         title: displayCountry(item.key, item.rawName),
         lines: [trn('count.stations', item.total)],
         patch: { country: item.key }
