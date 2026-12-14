@@ -165,7 +165,7 @@ export async function handleNowPlayingRequest(request, options = {}) {
         }
       }
       if (boundedChunk.length < value.length) {
-        try { await reader.cancel(); } catch (e) { /* stream already closed */ }
+        try { reader.cancel().catch(() => {}); } catch (e) { /* stream already closed */ }
         break;
       }
     }
@@ -185,7 +185,7 @@ export async function handleNowPlayingRequest(request, options = {}) {
   } finally {
     clearTimeout(timer);
     if (reader) {
-      try { await reader.cancel(); } catch (e) { /* already closed */ }
+      try { reader.cancel().catch(() => {}); } catch (e) { /* already closed */ }
     }
   }
 }
