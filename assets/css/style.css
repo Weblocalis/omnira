@@ -2145,3 +2145,75 @@ main.container {
     transition-duration: .01ms !important;
   }
 }
+
+/* Catalogue — ergonomie des filtres et de la barre de résultats */
+#filters-section, .catalog-toolbar { min-width: 0; }
+.catalog-toolbar .form-select {
+  min-height: 46px;
+  border-color: var(--border-strong);
+  background-color: var(--surface-2);
+  color: var(--text);
+}
+.catalog-toolbar .form-select:focus, .sort-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 .2rem var(--accent-glow);
+}
+.catalog-meta-bar { padding-block: .2rem; }
+#result-count { font-weight: 600; letter-spacing: -.01em; }
+.catalog-sort-wrap { max-width: 100%; }
+.sort-select {
+  background-color: var(--surface);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+@media (max-width: 767.98px) {
+  #filters-section > .btn[data-bs-toggle="collapse"] {
+    min-height: 48px;
+    justify-content: center;
+    font-weight: 600;
+    border-radius: .85rem;
+  }
+  .catalog-toolbar {
+    margin-top: .35rem;
+    padding: .8rem;
+    border: 1px solid var(--border);
+    border-radius: .95rem;
+    background: var(--surface);
+    box-shadow: var(--card-shadow);
+  }
+  .catalog-toolbar .row { --bs-gutter-y: .65rem; }
+  .catalog-toolbar .form-select, .catalog-toolbar .btn { min-height: 48px; }
+  .catalog-meta-bar { align-items: stretch; gap: .55rem; }
+  .catalog-meta-bar > :first-child { min-height: 34px; align-items: center; }
+  .catalog-sort-wrap { flex: 1 1 100%; min-width: 0; width: 100%; }
+  .sort-select { width: 100%; min-height: 46px; }
+  #active-chips:not(.d-none) {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: .25rem .05rem .65rem;
+    scrollbar-width: thin;
+    overscroll-behavior-inline: contain;
+  }
+  #active-chips .chip { flex: 0 0 auto; white-space: nowrap; }
+}
+@media (min-width: 768px) {
+  .catalog-toolbar .row { --bs-gutter-x: .65rem; }
+  .catalog-meta-bar { min-height: 46px; }
+}
+
+/* Navigation — zones tactiles et état actif cohérents */
+.nav-item-btn {
+  min-height: 52px;
+  transition: color .16s ease, background-color .16s ease;
+}
+.nav-item-btn[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+@media (max-width: 991.98px) {
+  .bottom-nav { gap: .35rem; padding-top: .4rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-item-btn { transition: none; }
+}
+
