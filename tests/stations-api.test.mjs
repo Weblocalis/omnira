@@ -321,3 +321,27 @@ test('scores station reliability and prioritizes lower bitrates when dataSaver i
   const ecoBody = await ecoRes.json();
   assert.equal(ecoBody.stations[0].name, 'Mobile Eco 64');
 });
+
+
+test('returns the upstream pagination cursor when popular results are over-fetched', async () => {
+  clearRadioDirectoryCache();
+  const mockFetch = async () => new Response(JSON.stringify(Array.from({ length: 50 }, (_, index) => ({
+    stationuuid: `abababab-0000-0000-0000-${String(index).padStart(12, '0')}`,
+    name: `Pagination Radio ${index}`,
+    url_resolved: `https://pagination-${index}.example/live.mp3`,
+    votes: 100 - index,
+    lastcheckok: 1
+  }))), { status: 200 });
+
+  const res = await handleStationsRequest(
+    new Request('http://localhost/api/stations?limit=36&sort=popular'),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.stations.length, 36);
+  assert.equal(body.offset, 0);
+  assert.equal(body.limit, 36);
+  assert.equal(body.nextOffset, 50);
+  assert.equal(body.hasMore, true);
+});
