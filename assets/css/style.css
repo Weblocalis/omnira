@@ -1334,27 +1334,135 @@ body::before {
   border-color: var(--accent);
 }
 
-/* Legal links (footer of the app) */
-.footer-row {
+/* Modern app footer */
+.site-footer {
+  padding-top: 1.25rem;
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+}
+.site-footer-panel {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(ellipse at 8% 0%, var(--accent-glow), transparent 48%),
+    var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.site-footer-main {
   display: flex;
-  flex-direction: column;
-  gap: .35rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1.4rem 1.5rem;
 }
-@media (min-width: 768px) {
-  .footer-row {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+.site-footer-brand {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  min-width: 0;
+}
+.site-footer-mark {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: .85rem;
+  font-size: 1.35rem;
+}
+.site-footer-name {
+  color: var(--text);
+  font-size: 1.08rem;
+  font-weight: 750;
+  letter-spacing: -.025em;
+}
+.site-footer-tagline {
+  color: var(--muted);
+  font-size: .9rem;
+}
+.site-footer-play {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  padding: .65rem .9rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  border-radius: .8rem;
+  background: var(--accent-glow);
+  color: var(--accent);
+  font-size: .88rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+.site-footer-play:hover {
+  background: color-mix(in srgb, var(--accent-glow) 70%, var(--surface));
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+.site-footer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .8rem 1.5rem;
+  border-top: 1px solid var(--border);
+}
+.site-footer-credit {
+  color: var(--muted);
+  font-size: .78rem;
+}
+.site-footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .35rem .9rem;
+}
+.site-footer-nav a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--muted);
+  font-size: .82rem;
+  text-decoration: none;
+  transition: color .15s ease;
+}
+.site-footer-nav a:hover,
+.site-footer-nav a:focus-visible { color: var(--text); }
+.site-footer a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: .45rem;
+}
+@media (max-width: 767.98px) {
+  .site-footer { padding-top: .75rem; }
+  .site-footer-main {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .9rem;
+    padding: 1.15rem 1rem;
   }
-  .footer-nav { flex-shrink: 0; }
+  .site-footer-play { width: 100%; }
+  .site-footer-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .35rem;
+    padding: .65rem 1rem .85rem;
+  }
+  .site-footer-nav {
+    justify-content: flex-start;
+    gap: .15rem .85rem;
+  }
 }
-.legal-links a { color: var(--muted); min-height: 44px; display: inline-flex; align-items: center; }
-.legal-links a:hover { color: var(--text); }
+@media (prefers-reduced-motion: reduce) {
+  .site-footer-play { transition: none; }
+}
 
-/* Google Play link: only in a browser tab, never inside the Android app or the installed PWA */
-.legal-links .play-link { color: var(--accent); min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
-@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) { .web-only { display: none !important; } }
+/* Google Play link: only in a browser tab, never inside the Android app or installed PWA */
+@media (display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui) {
+  .web-only { display: none !important; }
+}
 
 /* ===== Emplacements publicitaires Google AdSense & Consentement ===== */
 .ad-slot-wrap {
