@@ -3,6 +3,7 @@
  * Garder les clés et les {paramètres} ; seules les valeurs se traduisent.
  */
 I18N.register('fr', { nativeName: 'Français' }, {
+  'a11y.skipToContent': 'Aller au contenu principal',
   'app.name': 'Omnira',
   'meta.title': 'Omnira - Your World of Radio.',
   'meta.description': 'Omnira, votre lecteur de radio international. Écoutez des radios du monde entier, explorez les genres et les langues, et retrouvez vos stations préférées au même endroit.',
