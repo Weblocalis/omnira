@@ -402,7 +402,11 @@
   function countryCodeFor(name) {
     if (!name || name === UNSPECIFIED || name === 'International') return '';
     const value = String(name).trim();
-    if (/^[A-Za-z]{2}$/.test(value)) return value.toUpperCase();
+    if (/^[A-Za-z]{2}$/.test(value)) {
+      const code = value.toUpperCase();
+      // FX is a deprecated region code sometimes returned for metropolitan France.
+      return code === 'FX' ? 'FR' : code;
+    }
     const key = normalize(value);
     const knownCode = ensureRegionMap().get(key);
     if (knownCode) return knownCode;
