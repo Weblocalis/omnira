@@ -91,6 +91,33 @@ test('falls back to the next mirror when an upstream returns invalid JSON', asyn
   assert.equal(seenUrls.length, 2);
 });
 
+test('retries another mirror when the upstream JSON has the wrong endpoint shape', async () => {
+  clearRadioDirectoryCache();
+  const seenUrls = [];
+  const mockFetch = async (url) => {
+    seenUrls.push(String(url));
+    if (seenUrls.length === 1) {
+      return new Response(JSON.stringify({ unexpected: true }), { status: 200 });
+    }
+    assert.equal(new URL(String(url)).hostname, 'de2.api.radio-browser.info');
+    return new Response(JSON.stringify([{
+      stationuuid: 'eeeeeeee-ffff-0000-1111-222222222222',
+      name: 'Shape Fallback Radio',
+      url_resolved: 'https://shape-fallback.example/live.mp3',
+      lastcheckok: 1
+    }]), { status: 200 });
+  };
+
+  const res = await handleStationsRequest(
+    new Request('http://localhost/api/stations?limit=5'),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.stations[0].name, 'Shape Fallback Radio');
+  assert.equal(seenUrls.length, 2);
+});
+
 test('returns normalized stations from search endpoint and validates mode', async () => {
   clearRadioDirectoryCache();
   const seenUrls = [];
