@@ -1242,8 +1242,6 @@
     ico.setAttribute('aria-hidden', 'true');
     if (opts.flagCode === 'FR') {
       ico.classList.add('cat-flag-fr');
-      ico.setAttribute('role', 'img');
-      ico.setAttribute('aria-label', 'France');
       ['blue', 'white', 'red'].forEach((color) => {
         const stripe = document.createElement('span');
         stripe.className = 'cat-flag-fr-' + color;
