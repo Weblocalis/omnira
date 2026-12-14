@@ -387,15 +387,16 @@
     [
       ['france', 'FR'],
       ['the united states of america', 'US'], ['united states', 'US'], ['usa', 'US'],
-      ['the russian federation', 'RU'], ['russia', 'RU'],
-      ['the united kingdom', 'GB'], ['uk', 'GB'],
+      ['the russian federation', 'RU'], ['russia', 'RU'], ['russie', 'RU'],
+      ['the united kingdom', 'GB'], ['united kingdom', 'GB'], ['royaume-uni', 'GB'], ['uk', 'GB'],
       ['czechia', 'CZ'], ['czech republic', 'CZ'],
       ['turkiye', 'TR'], ['turkey', 'TR'],
       ['republic of korea', 'KR'], ['south korea', 'KR'],
       ['iran', 'IR'], ['islamic republic of iran', 'IR'],
       ['vietnam', 'VN'], ['viet nam', 'VN'],
       ['taiwan', 'TW'], ['syria', 'SY'], ['venezuela', 'VE'], ['bolivia', 'BO']
-    ].forEach(([k, v]) => { if (!regionByName.has(k)) regionByName.set(k, v); });
+    // Explicit aliases must override Intl aliases such as FX, UK and SU.
+    ].forEach(([k, v]) => { regionByName.set(k, v); });
     return regionByName;
   }
 
@@ -404,8 +405,8 @@
     const value = String(name).trim();
     if (/^[A-Za-z]{2}$/.test(value)) {
       const code = value.toUpperCase();
-      // FX is a deprecated region code sometimes returned for metropolitan France.
-      return code === 'FX' ? 'FR' : code;
+      // Normalize legacy CLDR region aliases to their current ISO country codes.
+      return ({ FX: 'FR', UK: 'GB', SU: 'RU' })[code] || code;
     }
     const key = normalize(value);
     const knownCode = ensureRegionMap().get(key);
