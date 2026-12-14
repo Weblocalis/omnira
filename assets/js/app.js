@@ -127,7 +127,32 @@
   const trn = (key, n, params) => I18N.tn(key, n, params);
   const loc = () => I18N.getLanguage();
   const shown = (value) => (value === UNSPECIFIED ? tr('data.unspecified') : value);
-  const langLabel = (key) => (key === INSTRUMENTAL_KEY ? tr('lang.instrumental') : (state.langLabels.get(key) || key));
+  const LANGUAGE_CODES = new Map([
+    ['albanian', 'sq'], ['arabic', 'ar'], ['armenian', 'hy'], ['azerbaijani', 'az'],
+    ['catalan', 'ca'], ['dutch', 'nl'], ['english', 'en'], ['french', 'fr'],
+    ['german', 'de'], ['greek', 'el'], ['italian', 'it'], ['japanese', 'ja'],
+    ['norwegian', 'no'], ['polish', 'pl'], ['portuguese', 'pt'], ['russian', 'ru'],
+    ['spanish', 'es'], ['swedish', 'sv'], ['turkish', 'tr']
+  ]);
+  const languageDisplayNames = new Map();
+
+  function langLabel(key) {
+    if (key === INSTRUMENTAL_KEY) return tr('lang.instrumental');
+    const code = LANGUAGE_CODES.get(key);
+    if (!code) return state.langLabels.get(key) || key;
+    const locale = loc();
+    let names = languageDisplayNames.get(locale);
+    if (!names) {
+      try { names = new Intl.DisplayNames([locale], { type: 'language' }); }
+      catch (e) { names = null; }
+      languageDisplayNames.set(locale, names);
+    }
+    try {
+      const label = names ? names.of(code) : '';
+      if (label) return label.charAt(0).toLocaleUpperCase(locale) + label.slice(1);
+    } catch (e) { /* fallback sur le libellé du catalogue */ }
+    return state.langLabels.get(key) || key;
+  }
 
   function isHttpUrl(value) {
     try {
