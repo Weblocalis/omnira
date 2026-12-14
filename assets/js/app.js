@@ -450,6 +450,13 @@
     return String.fromCodePoint(...[...code].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
   }
 
+  function dominantCountryFlag(countryCounts) {
+    if (!(countryCounts instanceof Map) || countryCounts.size === 0) return '';
+    const ranked = [...countryCounts.entries()].sort((a, b) => b[1] - a[1]);
+    if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) return '';
+    return countryFlag(ranked[0][0]);
+  }
+
   function formatStationCountry(st) {
     if (!st) return tr('data.unspecified');
     // Le nom reste la source de vérité lorsqu'un code importé est absent ou invalide.
@@ -1575,7 +1582,13 @@
       }
       const countryKey = countryCodeFor(station.country) || station.countryCode || station.country;
       bumpCountry(countryKey, station.country, 1, true);
-      station.langs.forEach((key) => byLang.set(key, (byLang.get(key) || 0) + 1));
+      station.langs.forEach((key) => {
+        const language = byLang.get(key) || { count: 0, countries: new Map() };
+        language.count += 1;
+        const code = countryCodeFor(station.country) || countryCodeFor(station.countryCode);
+        if (code) language.countries.set(code, (language.countries.get(code) || 0) + 1);
+        byLang.set(key, language);
+      });
     });
 
     fillSection(el.themes, THEMES.filter((t) => themeCounts.get(t.id) > 0)
@@ -1602,9 +1615,12 @@
       }));
     fillCollapsibleCategory(el.countries, el.btnToggleCountries, countryCards, CATEGORY_CAPS.countries, 'countries');
 
-    const langCards = [...byLang.entries()].sort((a, b) => b[1] - a[1] || langLabel(a[0]).localeCompare(langLabel(b[0]), loc()))
-      .map(([k, n]) => makeCategoryCard({ icon: k === INSTRUMENTAL_KEY ? 'bi-music-note-beamed' : 'bi-translate',
-        title: langLabel(k), lines: [count(n)], patch: { language: k } }));
+    const langCards = [...byLang.entries()].sort((a, b) => b[1].count - a[1].count || langLabel(a[0]).localeCompare(langLabel(b[0]), loc()))
+      .map(([k, item]) => makeCategoryCard({
+        icon: k === INSTRUMENTAL_KEY ? 'bi-music-note-beamed' : 'bi-translate',
+        flag: k === INSTRUMENTAL_KEY ? '' : dominantCountryFlag(item.countries),
+        title: langLabel(k), lines: [count(item.count)], patch: { language: k }
+      }));
     fillCollapsibleCategory(el.languages, el.btnToggleLanguages, langCards, CATEGORY_CAPS.languages, 'languages');
     applyExplorerTab();
   }
