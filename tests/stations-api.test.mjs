@@ -81,7 +81,7 @@ test('falls back to the next mirror when an upstream returns invalid JSON', asyn
   };
 
   const res = await handleStationsRequest(
-    new Request('http://localhost/api/stations?q=mirror-fallback&limit=5'),
+    new Request('http://localhost/api/stations?limit=5'),
     { fetch: mockFetch }
   );
   assert.equal(res.status, 200);
