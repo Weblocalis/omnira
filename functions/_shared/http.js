@@ -11,9 +11,54 @@ export function jsonResponse(data, status = 200, maxAgeSec = 0) {
   });
 }
 
+async function readJsonWithLimit(response, maxBytes) {
+  const declaredLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    if (response.body && typeof response.body.cancel === 'function') {
+      response.body.cancel().catch(() => {});
+    }
+    return null;
+  }
+
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value || value.length === 0) continue;
+      totalBytes += value.length;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    return null;
+  }
+}
+
 export async function fetchJsonWithTimeout(url, options = {}) {
   const fetcher = options.fetch || fetch;
   const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : DEFAULT_TIMEOUT_MS;
+  const maxBytes = Number.isFinite(options.maxBytes) ? Math.max(1, options.maxBytes) : 1024 * 1024;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -22,8 +67,14 @@ export async function fetchJsonWithTimeout(url, options = {}) {
       headers: Object.assign({ Accept: 'application/json' }, options.headers || {}),
       signal: controller.signal
     });
-    const data = await response.json().catch(() => null);
-    return { ok: response.ok, status: response.status, data };
+    if (!response.ok) {
+      if (response.body && typeof response.body.cancel === 'function') {
+        response.body.cancel().catch(() => {});
+      }
+      return { ok: false, status: response.status, data: null };
+    }
+    const data = await readJsonWithLimit(response, maxBytes);
+    return { ok: true, status: response.status, data };
   } finally {
     clearTimeout(timer);
   }
