@@ -50,19 +50,23 @@ test('stops reading a streamed response when it exceeds the size limit', async (
   assert.equal(cancelled, true);
 });
 
-test('does not parse or consume bodies from non-successful upstream responses', async () => {
-  let consumed = false;
+test('cancels bodies from non-successful upstream responses without parsing them', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('failure'));
+    },
+    cancel() {
+      cancelled = true;
+    }
+  });
+
   const result = await fetchJsonWithTimeout('https://upstream.example/data', {
-    fetch: async () => new Response(new ReadableStream({
-      pull(controller) {
-        consumed = true;
-        controller.enqueue(new TextEncoder().encode('failure'));
-      }
-    }), { status: 503 })
+    fetch: async () => new Response(body, { status: 503 })
   });
 
   assert.equal(result.ok, false);
   assert.equal(result.status, 503);
   assert.equal(result.data, null);
-  assert.equal(consumed, false);
+  assert.equal(cancelled, true);
 });
