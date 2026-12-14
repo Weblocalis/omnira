@@ -83,6 +83,43 @@ test('blocks unsafe redirect targets pointing to localhost/private network', asy
   assert.equal(calls, 1);
 });
 
+test('blocks HTTPS-to-HTTP redirect downgrades before following them', async () => {
+  clearNowPlayingCache();
+  let calls = 0;
+  const mockFetch = async () => {
+    calls++;
+    return new Response(null, {
+      status: 302,
+      headers: { location: 'http://radio.example.org/insecure.mp3' }
+    });
+  };
+  const res = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent('https://radio.example.org/secure.mp3')),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).title, '');
+  assert.equal(calls, 1);
+});
+
+test('enforces the maximum number of public redirects', async () => {
+  clearNowPlayingCache();
+  let calls = 0;
+  const mockFetch = async (url) => {
+    calls++;
+    const next = new URL(url);
+    next.pathname = `/redirect-${calls}.mp3`;
+    return new Response(null, { status: 302, headers: { location: next.href } });
+  };
+  const res = await handleNowPlayingRequest(
+    new Request('http://localhost/api/now-playing?url=' + encodeURIComponent('https://radio.example.org/start.mp3')),
+    { fetch: mockFetch }
+  );
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).title, '');
+  assert.equal(calls, 3);
+});
+
 test('reads ICY StreamTitle from icy-metaint audio stream and caches result', async () => {
   clearNowPlayingCache();
   const metaint = 512;
