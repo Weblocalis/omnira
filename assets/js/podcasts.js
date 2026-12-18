@@ -26,6 +26,7 @@
   let initialized = false;
   let activeFetchController = null;
   let activeFetchToken = 0;
+  let playRequestToken = 0;
 
   const state = {
     sources: [],
@@ -669,6 +670,44 @@
     el.list.replaceChildren(...list.map(buildPodcastCard));
   }
 
+  async function toggleOfflineEpisode(podcast, episode, button) {
+    const offlineStore = window.OMNIRA_PODCAST_OFFLINE;
+    if (!offlineStore || !button) return;
+    button.disabled = true;
+    try {
+      const downloaded = await offlineStore.isDownloaded(podcast.id, episode.id);
+      if (downloaded) {
+        await offlineStore.remove(podcast.id, episode.id);
+        button.dataset.downloaded = 'false';
+        button.classList.remove('btn-accent');
+        button.classList.add('btn-outline-secondary');
+        button.replaceChildren(makeIcon('bi-download'));
+        button.title = tr('podcasts.downloadOffline');
+        button.setAttribute('aria-label', button.title);
+        if (bridge?.showToast) bridge.showToast(tr('podcasts.offlineRemoved'));
+      } else {
+        button.replaceChildren(makeIcon('bi-hourglass-split'));
+        button.title = tr('podcasts.downloading');
+        button.setAttribute('aria-label', button.title);
+        await offlineStore.download(podcast, episode);
+        button.dataset.downloaded = 'true';
+        button.classList.remove('btn-outline-secondary');
+        button.classList.add('btn-accent');
+        button.replaceChildren(makeIcon('bi-check2-circle'));
+        button.title = tr('podcasts.removeOffline');
+        button.setAttribute('aria-label', button.title);
+        if (bridge?.showToast) bridge.showToast(tr('podcasts.offlineDownloaded'));
+      }
+    } catch (e) {
+      button.replaceChildren(makeIcon('bi-download'));
+      button.title = tr('podcasts.downloadOffline');
+      button.setAttribute('aria-label', button.title);
+      if (bridge?.showToast) bridge.showToast(tr('podcasts.offlineDownloadError'));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function renderEpisodeRow(podcast, ep, queue) {
     const row = document.createElement('article');
     row.className = 'podcast-episode';
@@ -758,13 +797,36 @@
       ? tr('player.pause')
       : (cur > 5 && !completed ? tr('podcasts.resume') : tr('podcasts.listen'));
 
-    foot.append(progWrap, actionBtn);
+    const offlineBtn = document.createElement('button');
+    offlineBtn.type = 'button';
+    offlineBtn.className = 'btn btn-outline-secondary btn-icon btn-sm podcast-ep-download';
+    offlineBtn.dataset.action = 'offline-episode';
+    offlineBtn.setAttribute('aria-label', tr('podcasts.downloadOffline'));
+    offlineBtn.title = tr('podcasts.downloadOffline');
+    offlineBtn.appendChild(makeIcon('bi-download'));
+    if (window.OMNIRA_PODCAST_OFFLINE && typeof window.OMNIRA_PODCAST_OFFLINE.isDownloaded === 'function') {
+      window.OMNIRA_PODCAST_OFFLINE.isDownloaded(podcast.id, ep.id).then((downloaded) => {
+        if (!offlineBtn.isConnected) return;
+        offlineBtn.dataset.downloaded = downloaded ? 'true' : 'false';
+        offlineBtn.classList.toggle('btn-accent', downloaded);
+        offlineBtn.classList.toggle('btn-outline-secondary', !downloaded);
+        offlineBtn.replaceChildren(makeIcon(downloaded ? 'bi-check2-circle' : 'bi-download'));
+        offlineBtn.title = tr(downloaded ? 'podcasts.removeOffline' : 'podcasts.downloadOffline');
+        offlineBtn.setAttribute('aria-label', offlineBtn.title);
+      }).catch(() => {});
+    }
+
+    foot.append(progWrap, actionBtn, offlineBtn);
     row.appendChild(foot);
 
     row.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-action="play-episode"]');
+      const btn = e.target.closest('button[data-action]');
       if (!btn) return;
-      playEpisode(podcast, ep, queue);
+      if (btn.dataset.action === 'play-episode') {
+        playEpisode(podcast, ep, queue);
+      } else if (btn.dataset.action === 'offline-episode') {
+        toggleOfflineEpisode(podcast, ep, btn);
+      }
     });
 
     return row;
@@ -891,7 +953,7 @@
     renderCatalog();
   }
 
-  function playEpisode(podcast, episode, queue) {
+  async function playEpisode(podcast, episode, queue) {
     if (!podcast || !episode || !isHttpUrl(episode.audioUrl)) {
       if (bridge?.showToast) bridge.showToast(tr('podcasts.error.invalidAudio'));
       return;
@@ -901,6 +963,28 @@
       && state.currentEpisode && state.currentEpisode.id === episode.id
     ) {
       if (bridge?.toggleCurrent) bridge.toggleCurrent();
+      return;
+    }
+    const requestToken = ++playRequestToken;
+    let playbackEpisode = { ...episode };
+    const offlineStore = window.OMNIRA_PODCAST_OFFLINE;
+    if (offlineStore && typeof offlineStore.getObjectUrl === 'function') {
+      try {
+        const localUrl = await offlineStore.getObjectUrl(podcast.id, episode.id);
+        if (requestToken !== playRequestToken) return;
+        if (localUrl) playbackEpisode.audioUrl = localUrl;
+        else if (navigator.onLine === false) {
+          if (bridge?.showToast) bridge.showToast(tr('podcasts.offlineNotAvailable'));
+          return;
+        }
+      } catch (e) {
+        if (navigator.onLine === false) {
+          if (bridge?.showToast) bridge.showToast(tr('podcasts.offlineNotAvailable'));
+          return;
+        }
+      }
+    } else if (navigator.onLine === false) {
+      if (bridge?.showToast) bridge.showToast(tr('podcasts.offlineNotAvailable'));
       return;
     }
     const list = Array.isArray(queue) && queue.length ? queue : [episode];
@@ -920,7 +1004,7 @@
     const startAt = saved && !saved.completed && saved.currentTime > 3 ? saved.currentTime : 0;
     recordHistory(state.currentPodcast, state.currentEpisode);
     if (bridge?.playPodcastEpisode) {
-      bridge.playPodcastEpisode(state.currentPodcast, state.currentEpisode, startAt, list);
+      bridge.playPodcastEpisode(state.currentPodcast, playbackEpisode, startAt, list);
     }
     paintEpisodeStates();
   }

@@ -810,7 +810,7 @@
             </div>
           </div>
 
-          <div class="sheet-block mt-2">
+          <div id="radio-sleep-block" class="sheet-block mt-2">
             <div class="d-flex align-items-center justify-content-between mb-2">
               <span class="fw-semibold small" data-i18n="nowPlaying.sleepTitle">Sleep Timer</span>
               <span id="sheet-sleep-remaining" class="small text-accent tabular-nums"></span>
@@ -822,6 +822,29 @@
               <button type="button" class="btn btn-outline-secondary btn-sm" data-sleep="45">45m</button>
               <button type="button" class="btn btn-outline-secondary btn-sm" data-sleep="60">60m</button>
               <button type="button" class="btn btn-outline-secondary btn-sm" data-sleep="90">90m</button>
+            </div>
+          </div>
+
+          <div id="podcast-options-block" class="sheet-block mt-2 d-none">
+            <div class="mb-3">
+              <label for="podcast-speed-select" class="form-label small fw-semibold mb-1" data-i18n="nowPlaying.playbackSpeed">Playback speed</label>
+              <select id="podcast-speed-select" class="form-select form-select-sm" aria-label="Podcast playback speed" data-i18n-aria-label="nowPlaying.playbackSpeed">
+                <option value="1">1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2.0x</option>
+              </select>
+            </div>
+            <div>
+              <label for="podcast-sleep-select" class="form-label small fw-semibold mb-1" data-i18n="nowPlaying.podcastSleepTitle">Podcast sleep timer</label>
+              <div class="d-flex align-items-center gap-2">
+                <select id="podcast-sleep-select" class="form-select form-select-sm" aria-label="Podcast sleep timer" data-i18n-aria-label="nowPlaying.podcastSleepTitle">
+                  <option value="off" data-i18n="nowPlaying.podcastSleepOff">Off</option>
+                  <option value="end" data-i18n="nowPlaying.podcastSleepAfterEpisode">After this episode</option>
+                  <option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option>
+                </select>
+                <span id="podcast-sleep-remaining" class="small text-accent text-nowrap tabular-nums"></span>
+              </div>
             </div>
           </div>
 
@@ -1035,6 +1058,7 @@
   <script src="assets/js/locales/fr.js"></script>
   <script src="assets/js/stations.js"></script>
   <script src="assets/js/podcasts-catalog.js"></script>
+  <script src="assets/js/podcast-offline.js"></script>
   <script src="assets/js/podcasts.js"></script>
   <script src="assets/js/ads.js"></script>
   <script src="assets/js/app.js"></script>
