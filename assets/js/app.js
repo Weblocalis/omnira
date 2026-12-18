@@ -2936,7 +2936,25 @@
     if (presetId === 'flat') {
       eqUnavailableNotice = false;
       eqAttemptUrl = '';
-      if (eqAttachedEl === audio) applyEqFilterGains('flat');
+
+      // Leave CORS mode when disabling EQ: some radio/podcast hosts reject
+      // anonymous media requests even though direct playback is allowed.
+      if (eqCorsEnabled && activeUrl) {
+        if (state.mediaMode === 'podcast' && state.episode) {
+          state.podcastStartAt = Math.max(0, Number(audio.currentTime) || state.podcastStartAt || 0);
+          swapAudioElement(false);
+          audio.src = activeUrl;
+          if (state.wantPlay) playPromise(++playToken);
+        } else if (state.wantPlay && state.current) {
+          // Rebuild radio playback through its normal path (including HLS).
+          startPlayback(true);
+        } else {
+          swapAudioElement(false);
+        }
+      } else if (eqAttachedEl === audio) {
+        applyEqFilterGains('flat');
+      }
+
       updateEqUi();
       if (!silent) showToast(tr('nowPlaying.eqApplied', { preset: tr('nowPlaying.eq.' + presetId) }));
       return;
