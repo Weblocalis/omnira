@@ -7,6 +7,7 @@
   const STORE_NAME = 'episodes';
   const MAX_EPISODE_BYTES = 200 * 1024 * 1024;
   const objectUrls = new Map();
+  const activeObjectUrls = new Set();
   let dbPromise = null;
 
   function makeKey(podcastId, episodeId) {
@@ -108,6 +109,7 @@
     if (!record || !(record.blob instanceof Blob)) return '';
     const url = URL.createObjectURL(record.blob);
     objectUrls.set(key, url);
+    activeObjectUrls.add(url);
     return url;
   }
 
@@ -126,7 +128,8 @@
   }
 
   window.addEventListener('pagehide', () => {
-    objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    activeObjectUrls.forEach((url) => URL.revokeObjectURL(url));
+    activeObjectUrls.clear();
     objectUrls.clear();
   });
 
