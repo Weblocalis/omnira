@@ -4,7 +4,7 @@
  * and handled by the browser as usual. Listening offline is not possible.
  * Bump CACHE_VERSION whenever a file of APP_FILES is added, renamed or changed.
  */
-const CACHE_VERSION = 'v65';
+const CACHE_VERSION = 'v66';
 const CACHE_PREFIX = 'radio-app-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 const APP_FILES = [
@@ -27,6 +27,7 @@ const APP_FILES = [
   './assets/js/locales/fr.js',
   './assets/js/stations.js',
   './assets/js/podcasts-catalog.js',
+  './assets/js/podcast-offline.js',
   './assets/js/podcasts.js',
   './assets/js/ads.js',
   './assets/js/app.js',

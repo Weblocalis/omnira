@@ -161,6 +161,14 @@
     } catch (e) { return false; }
   }
 
+  function isSafePodcastAudioUrl(value) {
+    try {
+      const u = new URL(String(value || ''), location.href);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return true;
+      return u.protocol === 'blob:' && u.origin === location.origin;
+    } catch (e) { return false; }
+  }
+
   function resolveLogoUrl(value) {
     if (!value) return '';
     try {
@@ -245,6 +253,11 @@
     podcast: null,
     episode: null,
     podcastStartAt: 0,
+    podcastPlaybackRate: 1,
+    podcastSleepMode: 'off',
+    podcastSleepEndsAt: 0,
+    podcastSleepMinutes: 0,
+    podcastSleepEpisodeKey: '',
     wantPlay: false,
     status: 'idle',
     statusKey: 'status.idle',
@@ -286,6 +299,7 @@
   let fadeRaf = null;
   let liveTickTimer = null;
   let sleepTickTimer = null;
+  let podcastSleepTickTimer = null;
   let toastTimer = null;
   let worldDebounceTimer = null;
   let worldRequestId = 0;
@@ -346,6 +360,9 @@
     sheetRandom: $('sheet-random'), sheetPrev: $('sheet-prev'), sheetPlay: $('sheet-play'),
     sheetNext: $('sheet-next'), sheetFav: $('sheet-fav'),
     sheetSleepRemaining: $('sheet-sleep-remaining'), sleepOptions: $('sleep-options'),
+    radioSleepBlock: $('radio-sleep-block'), podcastOptionsBlock: $('podcast-options-block'),
+    podcastSleepSelect: $('podcast-sleep-select'), podcastSleepRemaining: $('podcast-sleep-remaining'),
+    podcastSpeedSelect: $('podcast-speed-select'),
     sheetShare: $('sheet-share'), sheetLocate: $('sheet-locate'), sheetWebsite: $('sheet-website'),
     sheetSimilarBlock: $('sheet-similar-block'), sheetSimilarPlay: $('sheet-similar-play'), sheetSimilarList: $('sheet-similar-list'),
     customModal: $('custom-station-modal'), customError: $('custom-form-error'),
@@ -2461,6 +2478,9 @@
           if (span) span.textContent = tr('podcasts.locate');
         }
       }
+      if (el.podcastOptionsBlock) el.podcastOptionsBlock.classList.remove('d-none');
+      if (el.podcastSpeedSelect) el.podcastSpeedSelect.value = String(state.podcastPlaybackRate || 1);
+      updateSleepUi();
       paintPlayerFav();
       syncSeekUi();
       return;
@@ -2498,6 +2518,8 @@
       paintTrackInfo();
       paintSheetSimilar(st);
     }
+    if (el.podcastOptionsBlock) el.podcastOptionsBlock.classList.add('d-none');
+    updateSleepUi();
     paintPlayerFav();
     syncSeekUi();
   }
@@ -2512,6 +2534,16 @@
   }
 
   function updateSleepUi() {
+    const isPodcast = state.mediaMode === 'podcast' && !!state.episode;
+    if (el.radioSleepBlock) el.radioSleepBlock.classList.toggle('d-none', isPodcast);
+    if (el.podcastOptionsBlock) el.podcastOptionsBlock.classList.toggle('d-none', !isPodcast);
+    const podcastSleepActive = state.podcastSleepMode === 'end' || (state.podcastSleepMode === 'duration' && state.podcastSleepEndsAt > Date.now());
+    if (el.podcastSleepSelect) {
+      el.podcastSleepSelect.value = state.podcastSleepMode === 'end' ? 'end' : (state.podcastSleepMode === 'duration' && podcastSleepActive ? String(state.podcastSleepMinutes) : 'off');
+    }
+    if (el.podcastSleepRemaining) {
+      el.podcastSleepRemaining.textContent = !isPodcast || !podcastSleepActive ? '' : (state.podcastSleepMode === 'end' ? tr('nowPlaying.podcastSleepAfterEpisode') : formatDuration(state.podcastSleepEndsAt - Date.now()));
+    }
     const active = state.sleepEndsAt > Date.now();
     const remaining = active ? formatDuration(state.sleepEndsAt - Date.now()) : '';
     if (el.btnSleep) el.btnSleep.classList.toggle('is-active', active);
@@ -2554,6 +2586,53 @@
     }
     updateSleepUi();
     showToast(tr('nowPlaying.sleepSet', { m: minutes }));
+  }
+
+  function clearPodcastSleepTimer(silent = true) {
+    state.podcastSleepMode = 'off';
+    state.podcastSleepEndsAt = 0;
+    state.podcastSleepMinutes = 0;
+    state.podcastSleepEpisodeKey = '';
+    if (podcastSleepTickTimer) { clearInterval(podcastSleepTickTimer); podcastSleepTickTimer = null; }
+    updateSleepUi();
+    if (!silent) showToast(tr('nowPlaying.podcastSleepCancelled'));
+  }
+
+  function setPodcastSleepTimer(value) {
+    if (value === 'off' || value === '' || value == null) {
+      clearPodcastSleepTimer(false);
+      return;
+    }
+    if (value === 'end') {
+      state.podcastSleepMode = 'end';
+      state.podcastSleepEndsAt = 0;
+      state.podcastSleepMinutes = 0;
+      state.podcastSleepEpisodeKey = state.podcast && state.episode ? `${state.podcast.id}::${state.episode.id}` : '';
+      if (podcastSleepTickTimer) { clearInterval(podcastSleepTickTimer); podcastSleepTickTimer = null; }
+      updateSleepUi();
+      showToast(tr('nowPlaying.podcastSleepAfterEpisode'));
+      return;
+    }
+    const minutes = Number(value);
+    if (![15, 30, 45, 60, 90].includes(minutes)) return;
+    state.podcastSleepMode = 'duration';
+    state.podcastSleepMinutes = minutes;
+    state.podcastSleepEpisodeKey = '';
+    state.podcastSleepEndsAt = Date.now() + minutes * 60000;
+    if (!podcastSleepTickTimer) {
+      podcastSleepTickTimer = setInterval(() => {
+        if (state.podcastSleepMode !== 'duration') return;
+        if (state.podcastSleepEndsAt - Date.now() <= 0) {
+          clearPodcastSleepTimer(true);
+          if (state.mediaMode === 'podcast' && state.wantPlay) stopPlayback();
+          showToast(tr('nowPlaying.sleepEnded'));
+          return;
+        }
+        updateSleepUi();
+      }, 1000);
+    }
+    updateSleepUi();
+    showToast(tr('nowPlaying.podcastSleepSet', { m: minutes }));
   }
 
   /* ---------- Lecture audio résiliente ---------- */
@@ -2919,13 +2998,19 @@
   }
 
   function playPodcastEpisode(podcast, episode, startAt) {
-    if (!podcast || !episode || !isHttpUrl(episode.audioUrl)) return;
-    if (state.mediaMode === 'podcast') savePodcastProgressNow(false);
+    if (!podcast || !episode || !isSafePodcastAudioUrl(episode.audioUrl)) return;
+    if (state.mediaMode === 'podcast') {
+      savePodcastProgressNow(false);
+      if (state.podcastSleepMode === 'end' && state.podcastSleepEpisodeKey !== `${podcast.id}::${episode.id}`) clearPodcastSleepTimer(true);
+    } else {
+      clearSleepTimer(true);
+    }
     releaseAudio();
     state.mediaMode = 'podcast';
     state.podcast = podcast;
     state.episode = episode;
     state.podcastStartAt = Math.max(0, Number(startAt) || 0);
+    audio.playbackRate = state.podcastPlaybackRate || 1;
     state.wantPlay = true;
     state.autoResumeOnOnline = false;
     state.reconnectAttempts = 0;
@@ -2951,6 +3036,8 @@
       state.podcast = null;
       state.episode = null;
       state.podcastStartAt = 0;
+      audio.playbackRate = 1;
+      clearPodcastSleepTimer(true);
     }
     if (st.world) rememberWorldStation(st);
     if (!opts || !opts.preserveFailoverCount) {
@@ -3083,6 +3170,12 @@
     if (state.mediaMode === 'podcast') {
       savePodcastProgressNow(true);
       state.wantPlay = false;
+      if (state.podcastSleepMode === 'end' && state.podcastSleepEpisodeKey === `${state.podcast.id}::${state.episode.id}`) {
+        clearPodcastSleepTimer(true);
+        setStatus('ready');
+        showToast(tr('nowPlaying.sleepEnded'));
+        return;
+      }
       if (window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) {
         window.OMNIRA_PODCASTS.stepEpisode(1);
       } else {
@@ -3696,6 +3789,20 @@
     setSleepTimer(Number(btn.dataset.sleep));
   });
 
+  if (el.podcastSleepSelect) {
+    el.podcastSleepSelect.addEventListener('change', () => setPodcastSleepTimer(el.podcastSleepSelect.value));
+  }
+  if (el.podcastSpeedSelect) {
+    el.podcastSpeedSelect.addEventListener('change', () => {
+      const rate = Number(el.podcastSpeedSelect.value);
+      if (![1, 1.25, 1.5, 2].includes(rate)) return;
+      state.podcastPlaybackRate = rate;
+      try { localStorage.setItem('radio.podcast.playbackRate', String(rate)); } catch (e) { /* quota or private mode */ }
+      if (state.mediaMode === 'podcast') audio.playbackRate = rate;
+      updateMediaSessionPosition();
+    });
+  }
+
   el.sheetShare.addEventListener('click', shareCurrentStation);
   el.sheetLocate.addEventListener('click', () => {
     closeNowPlayingSheet();
@@ -3978,6 +4085,12 @@
     state.volume = Number.isFinite(vol) ? Math.min(100, Math.max(0, Math.round(vol))) : 80;
     state.muted = store.get(KEYS.muted, false) === true;
     applyVolume();
+
+    try {
+      const savedPodcastRate = Number(localStorage.getItem('radio.podcast.playbackRate'));
+      if ([1, 1.25, 1.5, 2].includes(savedPodcastRate)) state.podcastPlaybackRate = savedPodcastRate;
+    } catch (e) { /* local storage unavailable */ }
+    if (el.podcastSpeedSelect) el.podcastSpeedSelect.value = String(state.podcastPlaybackRate);
 
     const savedSort = store.get(KEYS.sort, 'popular');
     state.sort = savedSort === 'alpha' || savedSort === 'recent' ? savedSort : 'popular';
