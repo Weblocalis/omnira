@@ -116,6 +116,7 @@
         <nav id="top-nav" class="top-nav d-none d-lg-flex" aria-label="Main navigation" data-i18n-aria-label="nav.aria">
           <a id="top-nav-home" href="#accueil" class="top-nav-link" aria-current="page" data-i18n="nav.home">Home</a>
           <a id="top-nav-radios" href="#radios" class="top-nav-link" data-i18n="nav.radios">Stations</a>
+          <a id="top-nav-podcasts" href="#podcasts" class="top-nav-link" data-i18n="nav.podcasts">Podcasts</a>
           <a id="top-nav-favorites" href="#favoris" class="top-nav-link">
             <span data-i18n="nav.favorites">Favorites</span>
             <span id="top-fav-count" class="top-nav-count tabular-nums d-none">0</span>
@@ -447,6 +448,125 @@
       <aside id="ad-catalog-container" class="ad-slot-wrap mt-4 d-none" aria-label="Advertisement" data-i18n-aria-label="ads.label"></aside>
 
     </div>
+
+    <!-- ===== Vue Podcasts (catalogue, filtres, historique et fiche détaillée) ===== -->
+    <div id="podcasts-view" class="d-none">
+      <div id="podcasts-catalog-wrap">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <a id="podcast-back-home" href="#accueil" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center gap-1 flex-shrink-0">
+              <i class="bi bi-arrow-left" aria-hidden="true"></i><span data-i18n="nav.home">Home</span>
+            </a>
+            <div class="min-w-0">
+              <h2 class="h5 mb-0 text-truncate" data-i18n="podcasts.title">Podcasts</h2>
+              <p class="small text-muted-ui mb-0 text-truncate d-none d-sm-block" data-i18n="podcasts.subtitle">Discover shows, follow episodes, and pick up right where you left off.</p>
+            </div>
+          </div>
+          <button id="btn-add-podcast" type="button" class="btn btn-accent btn-touch d-inline-flex align-items-center gap-2 flex-shrink-0"
+                  data-bs-toggle="modal" data-bs-target="#custom-podcast-modal">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2z"/></svg>
+            <span data-i18n="podcasts.addFeed">Add RSS Feed</span>
+          </button>
+        </div>
+
+        <section id="podcast-recents-section" class="podcast-recents mb-4 d-none" aria-labelledby="h-podcast-recents">
+          <div class="section-head">
+            <h3 id="h-podcast-recents" class="section-title mb-0" data-i18n="podcasts.recentsTitle">Recently Listened</h3>
+            <button type="button" id="podcast-clear-history" class="btn btn-sm btn-link text-muted-ui text-decoration-none" data-i18n="home.recents.clear">Clear</button>
+          </div>
+          <div id="podcast-recents-list" class="row g-2 row-cols-1 row-cols-md-2 row-cols-xl-3"></div>
+        </section>
+
+        <section class="podcast-toolbar mb-3" aria-label="Podcast filters" data-i18n-aria-label="podcasts.filtersAria">
+          <div class="podcast-tabs" role="group" aria-label="Podcast view" data-i18n-aria-label="podcasts.tabsAria">
+            <button id="podcast-tab-all" type="button" class="btn btn-outline-secondary btn-touch active" aria-pressed="true" data-i18n="podcasts.tabAll">All Podcasts</button>
+            <button id="podcast-tab-favs" type="button" class="btn btn-outline-secondary btn-touch" aria-pressed="false" data-i18n="podcasts.tabFavorites">Favorites</button>
+          </div>
+          <div class="podcast-filter-selects">
+            <label for="podcast-filter-category" class="visually-hidden" data-i18n="podcasts.category">Category</label>
+            <select id="podcast-filter-category" class="form-select btn-touch"></select>
+            <label for="podcast-filter-language" class="visually-hidden" data-i18n="filters.language">Language</label>
+            <select id="podcast-filter-language" class="form-select btn-touch"></select>
+            <button id="podcast-btn-reset" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center justify-content-center gap-1">
+              <i class="bi bi-x-circle" aria-hidden="true"></i>
+              <span data-i18n="filters.reset">Reset</span>
+            </button>
+          </div>
+        </section>
+
+        <p id="podcast-result-count" class="text-muted-ui small mb-3" role="status" aria-live="polite"></p>
+
+        <div id="podcast-list" class="row g-3 row-cols-1 row-cols-md-2 row-cols-xl-3"></div>
+        <div id="podcast-empty-state" class="text-center text-muted-ui py-5 d-none">
+          <i class="bi bi-headphones fs-1 d-block mb-2" aria-hidden="true"></i>
+          <p id="podcast-empty-text" class="mb-0"></p>
+        </div>
+      </div>
+
+      <div id="podcast-detail-wrap" class="d-none">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <button id="podcast-detail-back" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center gap-1">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span data-i18n="podcasts.backToCatalog">All Podcasts</span>
+          </button>
+          <div class="d-flex align-items-center gap-2">
+            <button id="podcast-detail-refresh" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center gap-1">
+              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+              <span data-i18n="podcasts.refresh">Refresh</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="podcast-detail-hero mb-4">
+          <div id="podcast-detail-art" class="podcast-art podcast-art-lg" aria-hidden="true"><i class="bi bi-headphones"></i></div>
+          <div class="podcast-detail-info min-w-0">
+            <h2 id="podcast-detail-title" class="h4 mb-1"></h2>
+            <p id="podcast-detail-meta" class="small text-muted-ui mb-2"></p>
+            <p id="podcast-detail-desc" class="podcast-detail-desc mb-3"></p>
+            <div class="podcast-detail-actions">
+              <button id="podcast-detail-fav" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center gap-2" aria-pressed="false">
+                <i class="bi bi-heart" aria-hidden="true"></i>
+                <span data-i18n="podcasts.favAdd">Add to favorites</span>
+              </button>
+              <a id="podcast-detail-website" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-touch d-none d-inline-flex align-items-center gap-2">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span data-i18n="station.website">Official website</span>
+              </a>
+              <button id="podcast-detail-remove" type="button" class="btn btn-outline-secondary btn-touch d-none d-inline-flex align-items-center gap-2">
+                <span data-i18n="podcasts.removeCustom">Remove feed</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <div id="podcast-detail-loading" class="podcast-loading d-none" role="status" aria-live="polite">
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          <span data-i18n="podcasts.loadingEpisodes">Loading episodes…</span>
+        </div>
+
+        <div id="podcast-detail-error" class="alert alert-warning d-flex flex-wrap align-items-center gap-2 d-none" role="alert">
+          <i class="bi bi-exclamation-triangle flex-shrink-0" aria-hidden="true"></i>
+          <span id="podcast-detail-error-text" class="flex-grow-1"></span>
+          <button id="podcast-detail-retry" type="button" class="btn btn-sm btn-outline-warning" data-i18n="podcasts.retry">Retry</button>
+        </div>
+
+        <section class="podcast-episodes-section" aria-labelledby="h-podcast-episodes">
+          <div class="podcast-episodes-head mb-3">
+            <div class="d-flex align-items-center gap-2">
+              <h3 id="h-podcast-episodes" class="section-title mb-0" data-i18n="podcasts.episodesTitle">Episodes</h3>
+              <span id="podcast-episode-count" class="small text-muted-ui tabular-nums"></span>
+            </div>
+            <div class="podcast-ep-search-wrap">
+              <label for="podcast-episode-search" class="visually-hidden" data-i18n="podcasts.searchEpisodes">Search episodes</label>
+              <input type="search" id="podcast-episode-search" class="form-control btn-touch"
+                     placeholder="Filter episodes…" data-i18n-placeholder="podcasts.searchEpisodesPlaceholder" autocomplete="off">
+            </div>
+          </div>
+          <div id="podcast-episodes-list" class="podcast-episodes-list"></div>
+          <p id="podcast-episodes-empty" class="text-center text-muted-ui py-4 d-none"></p>
+        </section>
+      </div>
+    </div>
   </main>
 
   <!-- Legal pages: static HTML files that open in a new tab so that playback is never interrupted -->
@@ -501,6 +621,12 @@
   <!-- Barre de lecture, toujours accessible en bas de l'écran -->
   <section id="player" class="player fixed-bottom" aria-label="Player" data-i18n-aria-label="player.aria" data-status="idle">
     <div class="container">
+      <div id="player-seek-row" class="player-seek-row d-none">
+        <span id="player-time-current" class="player-time tabular-nums">0:00</span>
+        <input id="player-seek" type="range" class="form-range podcast-seek-range" min="0" max="100" step="1" value="0"
+               aria-label="Seek episode position" data-i18n-aria-label="podcasts.seekAria">
+        <span id="player-time-duration" class="player-time tabular-nums">0:00</span>
+      </div>
       <div class="player-grid">
         <button id="player-open" type="button" class="player-station-btn" disabled aria-label="Open Now Playing view" data-i18n-aria-label="player.expand">
           <div id="player-logo" class="logo logo-lg" aria-hidden="true"><i class="bi bi-broadcast"></i></div>
@@ -576,6 +702,9 @@
   <a id="nav-radios" href="#radios" class="nav-item-btn">
     <i class="bi bi-broadcast" aria-hidden="true"></i><span data-i18n="nav.radios">Stations</span>
   </a>
+  <a id="nav-podcasts" href="#podcasts" class="nav-item-btn">
+    <i class="bi bi-headphones" aria-hidden="true"></i><span data-i18n="nav.podcasts">Podcasts</span>
+  </a>
   <a id="nav-favorites" href="#favoris" class="nav-item-btn">
     <i class="bi bi-heart" aria-hidden="true"></i><span data-i18n="nav.favorites">Favorites</span>
     <span id="fav-badge" class="nav-badge d-none" aria-hidden="true">0</span>
@@ -629,10 +758,24 @@
             <span></span><span></span><span></span><span></span><span></span><span></span>
           </div>
 
+          <!-- Barre de progression podcast (masquée en mode radio) -->
+          <div id="sheet-seek-wrap" class="sheet-seek-wrap mt-3 d-none">
+            <input id="sheet-seek" type="range" class="form-range podcast-seek-range w-100" min="0" max="100" step="1" value="0"
+                   aria-label="Seek episode position" data-i18n-aria-label="podcasts.seekAria">
+            <div class="d-flex justify-content-between small text-muted-ui tabular-nums mt-1">
+              <span id="sheet-time-current">0:00</span>
+              <span id="sheet-time-duration">0:00</span>
+            </div>
+          </div>
+
           <div class="sheet-controls mt-3">
             <button id="sheet-random" type="button" class="btn btn-outline-secondary btn-icon"
                     title="Play random station" aria-label="Play random station" data-i18n-title="player.random" data-i18n-aria-label="player.random">
               <i class="bi bi-shuffle" aria-hidden="true"></i>
+            </button>
+            <button id="sheet-seek-back" type="button" class="btn btn-outline-secondary btn-icon btn-seek-jump d-none"
+                    title="Rewind 15 seconds" aria-label="Rewind 15 seconds" data-i18n-title="podcasts.seekBack" data-i18n-aria-label="podcasts.seekBack">
+              <span class="seek-jump-label">-15</span>
             </button>
             <button id="sheet-prev" type="button" class="btn btn-outline-secondary btn-icon"
                     title="Previous station" aria-label="Previous station" data-i18n-title="player.prev" data-i18n-aria-label="player.prev">
@@ -644,6 +787,10 @@
             <button id="sheet-next" type="button" class="btn btn-outline-secondary btn-icon"
                     title="Next station" aria-label="Next station" data-i18n-title="player.next" data-i18n-aria-label="player.next">
               <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.5 4a.5.5 0 0 0-1 0v3.248L5.233 3.612C4.693 3.3 4 3.678 4 4.308v7.384c0 .63.692 1.01 1.233.697L11.5 8.753V12a.5.5 0 0 0 1 0V4z"/></svg>
+            </button>
+            <button id="sheet-seek-fwd" type="button" class="btn btn-outline-secondary btn-icon btn-seek-jump d-none"
+                    title="Forward 30 seconds" aria-label="Forward 30 seconds" data-i18n-title="podcasts.seekFwd" data-i18n-aria-label="podcasts.seekFwd">
+              <span class="seek-jump-label">+30</span>
             </button>
             <button id="sheet-fav" type="button" class="btn btn-outline-secondary btn-icon" aria-pressed="false"
                     title="Add to favorites" aria-label="Add to favorites">
@@ -741,6 +888,49 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary btn-touch" data-bs-dismiss="modal" data-i18n="common.close">Close</button>
           <button id="btn-save-custom" type="button" class="btn btn-accent btn-touch" data-i18n="custom.save">Add &amp; Listen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal : Ajouter un flux RSS/Atom de podcast -->
+  <div class="modal fade" id="custom-podcast-modal" tabindex="-1" aria-labelledby="custom-podcast-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content custom-modal-surface">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="custom-podcast-modal-title" data-i18n="podcasts.customTitle">Add Podcast Feed (RSS / Atom)</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-i18n-aria-label="common.close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="custom-podcast-error" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <div class="mb-3">
+            <label for="custom-podcast-url" class="form-label" data-i18n="podcasts.customUrlLabel">RSS or Atom feed URL</label>
+            <input type="url" id="custom-podcast-url" class="form-control btn-touch"
+                   placeholder="https://example.org/podcast/feed.xml" data-i18n-placeholder="podcasts.customUrlPlaceholder">
+          </div>
+          <div class="mb-3">
+            <label for="custom-podcast-name" class="form-label" data-i18n="podcasts.customNameLabel">Display name (optional)</label>
+            <input type="text" id="custom-podcast-name" class="form-control btn-touch" maxlength="120"
+                   placeholder="Auto-detected from feed" data-i18n-placeholder="podcasts.customNamePlaceholder">
+          </div>
+          <div class="mb-2">
+            <label for="custom-podcast-category" class="form-label" data-i18n="podcasts.category">Category</label>
+            <select id="custom-podcast-category" class="form-select btn-touch">
+              <option value="news" data-i18n="podcasts.cat.news">News</option>
+              <option value="culture" data-i18n="podcasts.cat.culture">Culture</option>
+              <option value="science" data-i18n="podcasts.cat.science">Science</option>
+              <option value="tech" data-i18n="podcasts.cat.tech">Technology</option>
+              <option value="history" data-i18n="podcasts.cat.history">History</option>
+              <option value="society" data-i18n="podcasts.cat.society">Society</option>
+              <option value="design" data-i18n="podcasts.cat.design">Design</option>
+              <option value="business" data-i18n="podcasts.cat.business">Business</option>
+              <option value="other" data-i18n="podcasts.cat.other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-touch" data-bs-dismiss="modal" data-i18n="common.close">Close</button>
+          <button id="btn-save-custom-podcast" type="button" class="btn btn-accent btn-touch" data-i18n="podcasts.customSave">Add Podcast</button>
         </div>
       </div>
     </div>
@@ -844,6 +1034,8 @@
   <script src="assets/js/locales/en.js"></script>
   <script src="assets/js/locales/fr.js"></script>
   <script src="assets/js/stations.js"></script>
+  <script src="assets/js/podcasts-catalog.js"></script>
+  <script src="assets/js/podcasts.js"></script>
   <script src="assets/js/ads.js"></script>
   <script src="assets/js/app.js"></script>
 </body>

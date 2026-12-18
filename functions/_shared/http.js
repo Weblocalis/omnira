@@ -82,8 +82,8 @@ export async function fetchJsonWithTimeout(url, options = {}) {
 
 export function cleanText(value, maxLen = 100) {
   return String(value || '')
-    .replace(/[\\u0000-\\u001f\\u007f]+/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, maxLen);
 }
@@ -147,7 +147,7 @@ function inIpv6Range(address, network, prefix) {
 }
 
 export function isPrivateOrLocalHost(hostname) {
-  const host = String(hostname || '').toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (!host) return true;
   if (
     host === 'localhost' ||
@@ -173,7 +173,7 @@ export function isPrivateOrLocalHost(hostname) {
     return blockedRanges.some(([network, prefix]) => inIpv6Range(address, network, prefix));
   }
 
-  const ipv4 = host.match(/^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/);
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const octets = ipv4.slice(1).map(Number);
     if (octets.some((n) => n > 255)) return true;
