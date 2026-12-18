@@ -21,7 +21,8 @@
     sort: 'radio.sort',
     autoFailover: 'radio.autoFailover',
     dataSaver: 'radio.dataSaver',
-    worldLastCache: 'radio.worldLastCache'
+    worldLastCache: 'radio.worldLastCache',
+    eqPreset: 'radio.eqPreset'
   };
   const WORLD_COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
   const WORLD_STATS_TTL_MS = 60 * 60 * 1000;
@@ -37,6 +38,24 @@
   const HISTORY_MAX = 12;
   const LIVE_REFRESH_MS = 15000;
   const THEME_COLOR = { dark: '#090c10', light: '#f4f6f9' };
+
+  /* ---------- Equalizer presets (5-band Web Audio EQ) ---------- */
+  const EQ_BANDS = [
+    { freq: 60, type: 'lowshelf', q: 1 },
+    { freq: 230, type: 'peaking', q: 1 },
+    { freq: 910, type: 'peaking', q: 1 },
+    { freq: 3600, type: 'peaking', q: 1 },
+    { freq: 14000, type: 'highshelf', q: 1 }
+  ];
+  const EQ_PRESETS = {
+    flat: [0, 0, 0, 0, 0],
+    rock: [4.5, 2.5, -1, 3, 4],
+    pop: [-1.5, 2, 4, 2, -1],
+    classical: [3, 1.5, -1, 2, 3.5],
+    vocal: [-2.5, -1, 4, 3.5, 0.5],
+    jazz: [2.5, 1, 1.5, 2, 2.5],
+    bass: [6, 4, 0, -1, -0.5]
+  };
 
   /* ---------- Activities (themes) and genre families ---------- */
   const THEMES = [
@@ -283,11 +302,20 @@
     explorerTab: 'themes',
     expanded: { genres: false, countries: false, languages: false },
     localCountryCode: '',
-    localStations: []
+    localStations: [],
+    eqPreset: 'flat'
   };
 
-  const audio = new Audio();
-  audio.preload = 'none';
+  let audio = null;
+  let eqCtx = null;
+  let eqSourceNode = null;
+  let eqPreamp = null;
+  let eqFilters = [];
+  let eqAttachedEl = null;
+  let eqCorsEnabled = false;
+  let eqUnavailableNotice = false;
+  let eqAttemptUrl = '';
+  const eqFallbackUrls = new Set();
   let playToken = 0;
   let connectTimer = null;
   let reconnectTimer = null;
@@ -363,6 +391,8 @@
     radioSleepBlock: $('radio-sleep-block'), podcastOptionsBlock: $('podcast-options-block'),
     podcastSleepSelect: $('podcast-sleep-select'), podcastSleepRemaining: $('podcast-sleep-remaining'),
     podcastSpeedSelect: $('podcast-speed-select'),
+    eqBlock: $('eq-presets-block'), eqActiveLabel: $('eq-active-label'),
+    eqCurve: $('eq-curve'), eqPresets: $('eq-presets'), eqNote: $('eq-note'),
     sheetShare: $('sheet-share'), sheetLocate: $('sheet-locate'), sheetWebsite: $('sheet-website'),
     sheetSimilarBlock: $('sheet-similar-block'), sheetSimilarPlay: $('sheet-similar-play'), sheetSimilarList: $('sheet-similar-list'),
     customModal: $('custom-station-modal'), customError: $('custom-form-error'),
@@ -2735,6 +2765,205 @@
     }, CONNECT_TIMEOUT_MS);
   }
 
+  function isSameOriginOrBlob(url) {
+    if (!url) return false;
+    try {
+      const u = new URL(url, location.href);
+      return u.protocol === 'blob:' || u.origin === location.origin;
+    } catch (e) { return false; }
+  }
+
+  function supportsWebAudioEq() {
+    return Boolean(window.AudioContext || window.webkitAudioContext);
+  }
+
+  function createManagedAudio(withCors) {
+    const elAudio = new Audio();
+    elAudio.preload = 'none';
+    if (withCors) elAudio.crossOrigin = 'anonymous';
+    elAudio.muted = state.muted;
+    const vol = Number(state.volume) / 100;
+    elAudio.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 0.8;
+    elAudio.playbackRate = state.mediaMode === 'podcast' ? (state.podcastPlaybackRate || 1) : 1;
+    bindAudioEvents(elAudio);
+    return elAudio;
+  }
+
+  function swapAudioElement(withCors) {
+    if (hls) { try { hls.destroy(); } catch (e) { /* already detached */ } hls = null; }
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    if (eqSourceNode && eqAttachedEl === audio) {
+      try { eqSourceNode.disconnect(); } catch (e) { /* already disconnected */ }
+      eqSourceNode = null;
+      eqAttachedEl = null;
+    }
+    eqCorsEnabled = Boolean(withCors);
+    audio = createManagedAudio(eqCorsEnabled);
+    return audio;
+  }
+
+  function applyEqFilterGains(presetId) {
+    if (!eqCtx || !eqPreamp || eqFilters.length !== EQ_BANDS.length) return;
+    const gains = EQ_PRESETS[presetId] || EQ_PRESETS.flat;
+    const maxBoost = Math.max(0, ...gains);
+    const preampTarget = Math.pow(10, -(maxBoost * 0.55) / 20);
+    const now = eqCtx.currentTime;
+    try {
+      eqPreamp.gain.setTargetAtTime(preampTarget, now, 0.04);
+      gains.forEach((g, i) => {
+        eqFilters[i].gain.setTargetAtTime(g, now, 0.04);
+      });
+    } catch (e) {
+      eqPreamp.gain.value = preampTarget;
+      gains.forEach((g, i) => { eqFilters[i].gain.value = g; });
+    }
+  }
+
+  function ensureEqGraph(targetEl) {
+    if (!supportsWebAudioEq() || !targetEl) return false;
+    try {
+      if (!eqCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        eqCtx = new AudioCtx();
+        eqPreamp = eqCtx.createGain();
+        eqFilters = EQ_BANDS.map((band) => {
+          const f = eqCtx.createBiquadFilter();
+          f.type = band.type;
+          f.frequency.value = band.freq;
+          f.Q.value = band.q;
+          f.gain.value = 0;
+          return f;
+        });
+        let node = eqPreamp;
+        eqFilters.forEach((f) => { node.connect(f); node = f; });
+        node.connect(eqCtx.destination);
+      }
+      if (eqAttachedEl !== targetEl) {
+        if (eqSourceNode) {
+          try { eqSourceNode.disconnect(); } catch (e) { /* already disconnected */ }
+          eqSourceNode = null;
+        }
+        eqSourceNode = eqCtx.createMediaElementSource(targetEl);
+        eqSourceNode.connect(eqPreamp);
+        eqAttachedEl = targetEl;
+      }
+      applyEqFilterGains(state.eqPreset);
+      if (eqCtx.state === 'suspended') {
+        eqCtx.resume().catch(() => { /* wait for next gesture */ });
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function updateEqUi() {
+    const preset = EQ_PRESETS[state.eqPreset] ? state.eqPreset : 'flat';
+    if (el.eqActiveLabel) el.eqActiveLabel.textContent = tr('nowPlaying.eq.' + preset);
+    if (el.eqCurve) el.eqCurve.dataset.eqPreset = preset;
+    if (el.eqPresets) {
+      el.eqPresets.querySelectorAll('button[data-eq]').forEach((btn) => {
+        const active = btn.dataset.eq === preset;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+    if (el.eqNote) {
+      const showNote = eqUnavailableNotice && preset !== 'flat';
+      el.eqNote.textContent = showNote ? tr('nowPlaying.eqUnavailable') : '';
+      el.eqNote.classList.toggle('d-none', !showNote);
+    }
+  }
+
+  function prepareAudioForUrl(url) {
+    const preset = EQ_PRESETS[state.eqPreset] ? state.eqPreset : 'flat';
+    const isLocal = isSameOriginOrBlob(url);
+    const blockedByCors = Boolean(url) && eqFallbackUrls.has(url);
+    const wantEq = preset !== 'flat' && Boolean(url) && !blockedByCors && supportsWebAudioEq();
+    const wantCors = wantEq && !isLocal;
+
+    eqAttemptUrl = wantCors ? url : '';
+    eqUnavailableNotice = preset !== 'flat' && blockedByCors;
+
+    if (wantCors !== eqCorsEnabled || (!wantEq && eqAttachedEl === audio && !isLocal)) {
+      swapAudioElement(wantCors);
+    }
+    if (wantEq) {
+      ensureEqGraph(audio);
+    } else if (eqAttachedEl === audio) {
+      applyEqFilterGains('flat');
+    }
+    updateEqUi();
+  }
+
+  function fallbackFromEqCors(url) {
+    if (!url || !eqCorsEnabled || eqFallbackUrls.has(url)) return false;
+    eqFallbackUrls.add(url);
+    eqAttemptUrl = '';
+    eqUnavailableNotice = true;
+    const isPodcast = state.mediaMode === 'podcast' && state.episode;
+    const resumeAt = isPodcast ? (audio.currentTime || state.podcastStartAt || 0) : 0;
+    swapAudioElement(false);
+    updateEqUi();
+    if (isPodcast) {
+      state.podcastStartAt = resumeAt;
+      state.wantPlay = true;
+      audio.src = state.episode.audioUrl;
+      playPromise(++playToken);
+    } else if (state.current && state.wantPlay) {
+      startPlayback(true);
+    }
+    return true;
+  }
+
+  function setEqPreset(presetId, silent) {
+    if (!EQ_PRESETS[presetId]) return;
+    state.eqPreset = presetId;
+    if (!store.set(KEYS.eqPreset, presetId)) showStorageWarning();
+
+    if (eqCtx && eqCtx.state === 'suspended') {
+      eqCtx.resume().catch(() => { /* ignored */ });
+    }
+
+    const activeUrl = state.mediaMode === 'podcast'
+      ? (state.episode ? state.episode.audioUrl : '')
+      : (audio.getAttribute('src') || (state.current ? state.current.streamUrl : ''));
+
+    if (presetId === 'flat') {
+      eqUnavailableNotice = false;
+      eqAttemptUrl = '';
+      if (eqAttachedEl === audio) applyEqFilterGains('flat');
+      updateEqUi();
+      if (!silent) showToast(tr('nowPlaying.eqApplied', { preset: tr('nowPlaying.eq.' + presetId) }));
+      return;
+    }
+
+    const isLocal = isSameOriginOrBlob(activeUrl);
+    const blockedByCors = Boolean(activeUrl) && eqFallbackUrls.has(activeUrl);
+    eqUnavailableNotice = blockedByCors;
+    updateEqUi();
+
+    if (activeUrl && !blockedByCors && supportsWebAudioEq()) {
+      if (eqAttachedEl === audio && (isLocal || eqCorsEnabled)) {
+        applyEqFilterGains(presetId);
+      } else if (state.wantPlay) {
+        if (state.mediaMode === 'podcast' && state.episode) {
+          state.podcastStartAt = Math.max(0, audio.currentTime || 0);
+          prepareAudioForUrl(activeUrl);
+          audio.src = activeUrl;
+          playPromise(++playToken);
+        } else if (state.current) {
+          startPlayback(true);
+        }
+      }
+    }
+    if (!silent) showToast(tr('nowPlaying.eqApplied', { preset: tr('nowPlaying.eq.' + presetId) }));
+  }
+
   function releaseAudio() {
     cancelFade();
     clearConnectTimer();
@@ -2742,6 +2971,7 @@
     stopStallWatchdog();
     stopNowPlayingPoll();
     state.interrupted = false;
+    eqAttemptUrl = '';
     playToken++;
     if (hls) { try { hls.destroy(); } catch (e) { /* already detached */ } hls = null; }
     audio.pause();
@@ -2839,6 +3069,11 @@
       stopNowPlayingPoll();
       const currentSrc = audio.getAttribute('src') || '';
       if (currentSrc !== state.episode.audioUrl) {
+        prepareAudioForUrl(state.episode.audioUrl);
+        audio.src = state.episode.audioUrl;
+      } else if (state.eqPreset !== 'flat' && eqAttachedEl !== audio && !eqFallbackUrls.has(state.episode.audioUrl)) {
+        state.podcastStartAt = Math.max(0, audio.currentTime || 0);
+        prepareAudioForUrl(state.episode.audioUrl);
         audio.src = state.episode.audioUrl;
       }
       if (audio.paused) {
@@ -2862,6 +3097,7 @@
 
     const beginStream = (targetUrl) => {
       if (token !== playToken || !state.wantPlay) return;
+      prepareAudioForUrl(targetUrl);
       const useHls = isHls(targetUrl) || st.hls;
       if (useHls && !audio.canPlayType('application/vnd.apple.mpegurl')) {
         loadHls().then((Hls) => {
@@ -2923,6 +3159,9 @@
               hlsMediaRecovered = true;
               hls.recoverMediaError();
               return;
+            }
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && eqCorsEnabled && eqAttemptUrl) {
+              if (fallbackFromEqCors(eqAttemptUrl)) return;
             }
             playbackFailed(token, data.type === Hls.ErrorTypes.NETWORK_ERROR ? 'error.network' : 'error.generic');
           });
@@ -3022,6 +3261,7 @@
     state.streamStationInfo = null;
     paintPlayerStation();
     setStatus('connecting');
+    prepareAudioForUrl(episode.audioUrl);
     audio.src = episode.audioUrl;
     const token = playToken;
     playPromise(token);
@@ -3091,121 +3331,134 @@
   }
 
   /* Événements de l'élément Audio */
-  audio.addEventListener('loadedmetadata', () => {
-    if (state.mediaMode !== 'podcast' || !state.episode) return;
-    if (state.podcastStartAt > 0 && Number.isFinite(audio.duration) && audio.duration > 10) {
-      const target = Math.min(state.podcastStartAt, Math.max(0, audio.duration - 2));
-      try { audio.currentTime = target; } catch (e) { /* ignored */ }
-      state.podcastStartAt = 0;
-    }
-    syncSeekUi();
-    updateMediaSessionPosition();
-  });
+  function bindAudioEvents(target) {
+    target.addEventListener('loadedmetadata', () => {
+      if (target !== audio) return;
+      if (state.mediaMode !== 'podcast' || !state.episode) return;
+      if (state.podcastStartAt > 0 && Number.isFinite(audio.duration) && audio.duration > 10) {
+        const targetTime = Math.min(state.podcastStartAt, Math.max(0, audio.duration - 2));
+        try { audio.currentTime = targetTime; } catch (e) { /* ignored */ }
+        state.podcastStartAt = 0;
+      }
+      syncSeekUi();
+      updateMediaSessionPosition();
+    });
 
-  audio.addEventListener('timeupdate', () => {
-    if (state.mediaMode !== 'podcast' || !state.episode) return;
-    syncSeekUi();
-    if (Date.now() - lastProgressSaveAt >= 4000) {
-      savePodcastProgressNow(false);
-    }
-  });
+    target.addEventListener('timeupdate', () => {
+      if (target !== audio) return;
+      if (state.mediaMode !== 'podcast' || !state.episode) return;
+      syncSeekUi();
+      if (Date.now() - lastProgressSaveAt >= 4000) {
+        savePodcastProgressNow(false);
+      }
+    });
 
-  audio.addEventListener('playing', () => {
-    if (state.mediaMode === 'podcast') {
+    target.addEventListener('playing', () => {
+      if (target !== audio) return;
+      if (state.mediaMode === 'podcast') {
+        if (!state.wantPlay) return;
+        clearConnectTimer();
+        clearReconnectTimer();
+        stopStallWatchdog();
+        stopNowPlayingPoll();
+        fadeInVolume();
+        setStatus('playing');
+        return;
+      }
+      if (state.interrupted) {
+        const away = Date.now() - state.interruptedAt;
+        state.interrupted = false;
+        if (away >= LIVE_REFRESH_MS) { startPlayback(); return; }
+        state.wantPlay = true;
+      }
       if (!state.wantPlay) return;
       clearConnectTimer();
       clearReconnectTimer();
-      stopStallWatchdog();
-      stopNowPlayingPoll();
+      state.reconnectAttempts = 0;
+      state.consecutiveFailovers = 0;
+      state.failoverIds.clear();
+      if (!state.playStartedAt) state.playStartedAt = Date.now();
       fadeInVolume();
+      startStallWatchdog();
+      if (state.current && state.history[0] !== state.current.id) recordListen(state.current.id);
       setStatus('playing');
-      return;
-    }
-    if (state.interrupted) {
-      const away = Date.now() - state.interruptedAt;
-      state.interrupted = false;
-      if (away >= LIVE_REFRESH_MS) { startPlayback(); return; }
-      state.wantPlay = true;
-    }
-    if (!state.wantPlay) return;
-    clearConnectTimer();
-    clearReconnectTimer();
-    state.reconnectAttempts = 0;
-    state.consecutiveFailovers = 0;
-    state.failoverIds.clear();
-    if (!state.playStartedAt) state.playStartedAt = Date.now();
-    fadeInVolume();
-    startStallWatchdog();
-    if (state.current && state.history[0] !== state.current.id) recordListen(state.current.id);
-    setStatus('playing');
-    scheduleNowPlayingPoll(1400);
-  });
+      scheduleNowPlayingPoll(1400);
+    });
 
-  audio.addEventListener('waiting', () => {
-    if (!state.wantPlay || !audio.getAttribute('src')) return;
-    setStatus('buffering');
-    if (state.mediaMode === 'radio') armConnectTimer();
-  });
+    target.addEventListener('waiting', () => {
+      if (target !== audio) return;
+      if (!state.wantPlay || !audio.getAttribute('src')) return;
+      setStatus('buffering');
+      if (state.mediaMode === 'radio') armConnectTimer();
+    });
 
-  audio.addEventListener('stalled', () => {
-    if (!state.wantPlay || !audio.getAttribute('src')) return;
-    setStatus('buffering');
-    if (state.mediaMode === 'radio') armConnectTimer();
-  });
+    target.addEventListener('stalled', () => {
+      if (target !== audio) return;
+      if (!state.wantPlay || !audio.getAttribute('src')) return;
+      setStatus('buffering');
+      if (state.mediaMode === 'radio') armConnectTimer();
+    });
 
-  audio.addEventListener('error', () => {
-    if (!audio.getAttribute('src')) return;
-    if (state.mediaMode === 'podcast') {
-      state.wantPlay = false;
-      clearConnectTimer();
-      setStatus('error', 'podcasts.error.playback');
-      return;
-    }
-    const key = errorKey(audio.error && audio.error.code);
-    if (state.wantPlay && scheduleReconnect(key)) return;
-    handleTerminalError(key, insecureParams(), true);
-  });
-
-  audio.addEventListener('ended', () => {
-    if (state.mediaMode === 'podcast') {
-      savePodcastProgressNow(true);
-      state.wantPlay = false;
-      if (state.podcastSleepMode === 'end' && state.podcastSleepEpisodeKey === `${state.podcast.id}::${state.episode.id}`) {
-        clearPodcastSleepTimer(true);
-        setStatus('ready');
-        showToast(tr('nowPlaying.sleepEnded'));
+    target.addEventListener('error', () => {
+      if (target !== audio) return;
+      if (!audio.getAttribute('src')) return;
+      if (eqCorsEnabled && eqAttemptUrl && fallbackFromEqCors(eqAttemptUrl)) return;
+      if (state.mediaMode === 'podcast') {
+        state.wantPlay = false;
+        clearConnectTimer();
+        setStatus('error', 'podcasts.error.playback');
         return;
       }
-      if (window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) {
-        window.OMNIRA_PODCASTS.stepEpisode(1);
-      } else {
-        setStatus('ready');
-        showToast(tr('podcasts.episodeEnded'));
-      }
-      return;
-    }
-    if (!state.wantPlay) return;
-    if (scheduleReconnect('error.ended')) return;
-    handleTerminalError('error.ended', null, true);
-  });
+      const key = errorKey(audio.error && audio.error.code);
+      if (state.wantPlay && scheduleReconnect(key)) return;
+      handleTerminalError(key, insecureParams(), true);
+    });
 
-  audio.addEventListener('pause', () => {
-    if (state.mediaMode === 'podcast') {
-      savePodcastProgressNow(false);
-      if (state.wantPlay && audio.paused && !audio.ended) {
+    target.addEventListener('ended', () => {
+      if (target !== audio) return;
+      if (state.mediaMode === 'podcast') {
+        savePodcastProgressNow(true);
         state.wantPlay = false;
-        setStatus('ready');
+        if (state.podcastSleepMode === 'end' && state.podcastSleepEpisodeKey === `${state.podcast.id}::${state.episode.id}`) {
+          clearPodcastSleepTimer(true);
+          setStatus('ready');
+          showToast(tr('nowPlaying.sleepEnded'));
+          return;
+        }
+        if (window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) {
+          window.OMNIRA_PODCASTS.stepEpisode(1);
+        } else {
+          setStatus('ready');
+          showToast(tr('podcasts.episodeEnded'));
+        }
+        return;
       }
-      return;
-    }
-    if (!audio.paused || !state.wantPlay || !audio.getAttribute('src')) return;
-    clearConnectTimer();
-    stopStallWatchdog();
-    state.wantPlay = false;
-    state.interrupted = true;
-    state.interruptedAt = Date.now();
-    setStatus('interrupted');
-  });
+      if (!state.wantPlay) return;
+      if (scheduleReconnect('error.ended')) return;
+      handleTerminalError('error.ended', null, true);
+    });
+
+    target.addEventListener('pause', () => {
+      if (target !== audio) return;
+      if (state.mediaMode === 'podcast') {
+        savePodcastProgressNow(false);
+        if (state.wantPlay && audio.paused && !audio.ended) {
+          state.wantPlay = false;
+          setStatus('ready');
+        }
+        return;
+      }
+      if (!audio.paused || !state.wantPlay || !audio.getAttribute('src')) return;
+      clearConnectTimer();
+      stopStallWatchdog();
+      state.wantPlay = false;
+      state.interrupted = true;
+      state.interruptedAt = Date.now();
+      setStatus('interrupted');
+    });
+  }
+
+  audio = createManagedAudio(false);
 
   window.addEventListener('pagehide', () => {
     if (state.mediaMode === 'podcast') savePodcastProgressNow(false);
@@ -3314,6 +3567,7 @@
     if (window.OMNIRA_PODCASTS) window.OMNIRA_PODCASTS.refreshLanguage();
     updateLanguageControls();
     updateSleepUi();
+    updateEqUi();
     paintAdConsentStatus();
   }
 
@@ -3395,7 +3649,8 @@
         sort: state.sort,
         language: I18N.getPreference(),
         autoFailover: state.autoFailover,
-        dataSaver: state.dataSaver
+        dataSaver: state.dataSaver,
+        eqPreset: state.eqPreset
       }
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -3488,6 +3743,9 @@
           }
           if (typeof data.preferences.language === 'string') {
             I18N.setLanguage(data.preferences.language);
+          }
+          if (typeof data.preferences.eqPreset === 'string' && EQ_PRESETS[data.preferences.eqPreset]) {
+            setEqPreset(data.preferences.eqPreset, true);
           }
         }
         if (window.OMNIRA_PODCASTS) window.OMNIRA_PODCASTS.importBackupData(data);
@@ -3800,6 +4058,14 @@
       try { localStorage.setItem('radio.podcast.playbackRate', String(rate)); } catch (e) { /* quota or private mode */ }
       if (state.mediaMode === 'podcast') audio.playbackRate = rate;
       updateMediaSessionPosition();
+    });
+  }
+
+  if (el.eqPresets) {
+    el.eqPresets.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-eq]');
+      if (!btn) return;
+      setEqPreset(btn.dataset.eq, false);
     });
   }
 
@@ -4124,9 +4390,12 @@
       loadLocalStations(countryCode);
     });
     loadWorldBootstrap();
+    const savedEqPreset = store.get(KEYS.eqPreset, 'flat');
+    state.eqPreset = typeof savedEqPreset === 'string' && EQ_PRESETS[savedEqPreset] ? savedEqPreset : 'flat';
     setStatus('idle');
     updateLanguageControls();
     updateSleepUi();
+    updateEqUi();
     initAds();
 
     const params = new URLSearchParams(location.search);

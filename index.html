@@ -848,6 +848,50 @@
             </div>
           </div>
 
+          <div id="eq-presets-block" class="sheet-block mt-2">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <span class="fw-semibold small d-inline-flex align-items-center gap-2">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1a.5.5 0 0 1 .5.5v1.586A1.5 1.5 0 0 1 3.5 4.5a1.5 1.5 0 0 1-1 1.414V14.5a.5.5 0 0 1-1 0V5.914A1.5 1.5 0 0 1 .5 4.5a1.5 1.5 0 0 1 1-1.414V1.5A.5.5 0 0 1 2 1zm6 0a.5.5 0 0 1 .5.5v6.586A1.5 1.5 0 0 1 9.5 9.5a1.5 1.5 0 0 1-1 1.414V14.5a.5.5 0 0 1-1 0v-3.586A1.5 1.5 0 0 1 6.5 9.5a1.5 1.5 0 0 1 1-1.414V1.5A.5.5 0 0 1 8 1zm6 0a.5.5 0 0 1 .5.5v3.586A1.5 1.5 0 0 1 15.5 6.5a1.5 1.5 0 0 1-1 1.414V14.5a.5.5 0 0 1-1 0V7.914A1.5 1.5 0 0 1 12.5 6.5a1.5 1.5 0 0 1 1-1.414V1.5A.5.5 0 0 1 14 1z"/></svg>
+                <span data-i18n="nowPlaying.eqTitle">Equalizer</span>
+              </span>
+              <span id="eq-active-label" class="small text-accent fw-medium"></span>
+            </div>
+
+            <div id="eq-curve" class="eq-curve" data-eq-preset="flat" aria-hidden="true">
+              <div class="eq-band" data-band="0">
+                <div class="eq-band-track"><span class="eq-band-bar"></span><span class="eq-band-dot"></span></div>
+                <span class="eq-band-label">60</span>
+              </div>
+              <div class="eq-band" data-band="1">
+                <div class="eq-band-track"><span class="eq-band-bar"></span><span class="eq-band-dot"></span></div>
+                <span class="eq-band-label">230</span>
+              </div>
+              <div class="eq-band" data-band="2">
+                <div class="eq-band-track"><span class="eq-band-bar"></span><span class="eq-band-dot"></span></div>
+                <span class="eq-band-label">910</span>
+              </div>
+              <div class="eq-band" data-band="3">
+                <div class="eq-band-track"><span class="eq-band-bar"></span><span class="eq-band-dot"></span></div>
+                <span class="eq-band-label">3.6k</span>
+              </div>
+              <div class="eq-band" data-band="4">
+                <div class="eq-band-track"><span class="eq-band-bar"></span><span class="eq-band-dot"></span></div>
+                <span class="eq-band-label">14k</span>
+              </div>
+            </div>
+
+            <div id="eq-presets" class="eq-preset-grid" role="group" aria-label="Equalizer presets" data-i18n-aria-label="nowPlaying.eqAria">
+              <button type="button" class="btn btn-outline-secondary btn-sm eq-btn-flat" data-eq="flat" data-i18n="nowPlaying.eq.flat" aria-pressed="true">Flat</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-eq="rock" data-i18n="nowPlaying.eq.rock" aria-pressed="false">Rock</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-eq="pop" data-i18n="nowPlaying.eq.pop" aria-pressed="false">Pop</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-eq="classical" data-i18n="nowPlaying.eq.classical" aria-pressed="false">Classical</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-eq="vocal" data-i18n="nowPlaying.eq.vocal" aria-pressed="false">Vocal</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-eq="jazz" data-i18n="nowPlaying.eq.jazz" aria-pressed="false">Jazz</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-eq="bass" data-i18n="nowPlaying.eq.bass" aria-pressed="false">Bass</button>
+            </div>
+            <p id="eq-note" class="eq-note small text-muted-ui mt-2 mb-0 d-none" role="status" aria-live="polite"></p>
+          </div>
+
           <div class="sheet-actions mt-3">
             <button id="sheet-share" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center justify-content-center gap-2">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.499 2.499 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5z"/></svg>

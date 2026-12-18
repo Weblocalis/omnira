@@ -3671,8 +3671,151 @@ main.container {
   .podcast-card,
   .podcast-recent-card,
   .podcast-episode,
-  .podcast-progress-fill {
+  .podcast-progress-fill,
+  .eq-band-bar,
+  .eq-band-dot {
     transition: none;
   }
 }
+
+/* ---------- Equalizer presets ---------- */
+.eq-curve {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .4rem;
+  padding: .6rem .5rem .45rem;
+  margin-bottom: .65rem;
+  border-radius: .65rem;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .3rem;
+  min-width: 0;
+}
+
+.eq-band-track {
+  position: relative;
+  width: 6px;
+  height: 52px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.eq-band-track::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: 50%;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-muted, #8b949e) 40%, transparent);
+}
+
+.eq-band-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(50% + min(0, var(--g, 0)) * 7.33%);
+  height: calc(max(var(--g, 0), -1 * var(--g, 0)) * 7.33%);
+  border-radius: 999px;
+  background: var(--accent);
+  transition: bottom .22s ease, height .22s ease;
+}
+
+.eq-band-dot {
+  position: absolute;
+  left: 50%;
+  bottom: calc(50% + var(--g, 0) * 7.33%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  transform: translate(-50%, 50%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .28);
+  transition: bottom .22s ease;
+}
+
+.eq-band-label {
+  font-size: .68rem;
+  line-height: 1;
+  color: var(--text-muted, #8b949e);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Band gains (-6..+6 dB) mapped via CSS custom property --g */
+.eq-curve[data-eq-preset="flat"] .eq-band { --g: 0; }
+
+.eq-curve[data-eq-preset="rock"] .eq-band[data-band="0"] { --g: 4.5; }
+.eq-curve[data-eq-preset="rock"] .eq-band[data-band="1"] { --g: 2.5; }
+.eq-curve[data-eq-preset="rock"] .eq-band[data-band="2"] { --g: -1; }
+.eq-curve[data-eq-preset="rock"] .eq-band[data-band="3"] { --g: 3; }
+.eq-curve[data-eq-preset="rock"] .eq-band[data-band="4"] { --g: 4; }
+
+.eq-curve[data-eq-preset="pop"] .eq-band[data-band="0"] { --g: -1.5; }
+.eq-curve[data-eq-preset="pop"] .eq-band[data-band="1"] { --g: 2; }
+.eq-curve[data-eq-preset="pop"] .eq-band[data-band="2"] { --g: 4; }
+.eq-curve[data-eq-preset="pop"] .eq-band[data-band="3"] { --g: 2; }
+.eq-curve[data-eq-preset="pop"] .eq-band[data-band="4"] { --g: -1; }
+
+.eq-curve[data-eq-preset="classical"] .eq-band[data-band="0"] { --g: 3; }
+.eq-curve[data-eq-preset="classical"] .eq-band[data-band="1"] { --g: 1.5; }
+.eq-curve[data-eq-preset="classical"] .eq-band[data-band="2"] { --g: -1; }
+.eq-curve[data-eq-preset="classical"] .eq-band[data-band="3"] { --g: 2; }
+.eq-curve[data-eq-preset="classical"] .eq-band[data-band="4"] { --g: 3.5; }
+
+.eq-curve[data-eq-preset="vocal"] .eq-band[data-band="0"] { --g: -2.5; }
+.eq-curve[data-eq-preset="vocal"] .eq-band[data-band="1"] { --g: -1; }
+.eq-curve[data-eq-preset="vocal"] .eq-band[data-band="2"] { --g: 4; }
+.eq-curve[data-eq-preset="vocal"] .eq-band[data-band="3"] { --g: 3.5; }
+.eq-curve[data-eq-preset="vocal"] .eq-band[data-band="4"] { --g: 0.5; }
+
+.eq-curve[data-eq-preset="jazz"] .eq-band[data-band="0"] { --g: 2.5; }
+.eq-curve[data-eq-preset="jazz"] .eq-band[data-band="1"] { --g: 1; }
+.eq-curve[data-eq-preset="jazz"] .eq-band[data-band="2"] { --g: 1.5; }
+.eq-curve[data-eq-preset="jazz"] .eq-band[data-band="3"] { --g: 2; }
+.eq-curve[data-eq-preset="jazz"] .eq-band[data-band="4"] { --g: 2.5; }
+
+.eq-curve[data-eq-preset="bass"] .eq-band[data-band="0"] { --g: 6; }
+.eq-curve[data-eq-preset="bass"] .eq-band[data-band="1"] { --g: 4; }
+.eq-curve[data-eq-preset="bass"] .eq-band[data-band="2"] { --g: 0; }
+.eq-curve[data-eq-preset="bass"] .eq-band[data-band="3"] { --g: -1; }
+.eq-curve[data-eq-preset="bass"] .eq-band[data-band="4"] { --g: -0.5; }
+
+.eq-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.eq-preset-grid .btn {
+  min-height: 44px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline: .5rem;
+}
+
+.eq-preset-grid .eq-btn-flat {
+  grid-column: 1 / -1;
+}
+
+.eq-preset-grid .btn.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.eq-note {
+  font-size: .78rem;
+  line-height: 1.35;
+}
+
 
