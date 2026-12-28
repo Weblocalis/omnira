@@ -905,6 +905,10 @@
               <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
               <span data-i18n="station.website">Official website</span>
             </a>
+            <button id="sheet-visualizer" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center justify-content-center gap-2">
+              <i class="bi bi-soundwave" aria-hidden="true"></i>
+              <span>Ambient Visualizer</span>
+            </button>
           </div>
           <div id="sheet-similar-block" class="sheet-block mt-3 d-none">
             <div class="d-flex align-items-center justify-content-between mb-2">
@@ -1075,6 +1079,20 @@
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend class="h6">Cloud Sync &amp; Account</legend>
+        <p class="small text-muted-ui mb-2">Sign in with Google to synchronize your favorites and playback history across all your devices.</p>
+        <div id="cloud-sync-actions" class="d-grid gap-2">
+          <button id="btn-cloud-signin" type="button" class="btn btn-outline-secondary btn-touch d-flex align-items-center justify-content-center gap-2">
+            <i class="bi bi-google" aria-hidden="true"></i> <span>Sign in with Google</span>
+          </button>
+          <div id="cloud-sync-user" class="d-none align-items-center justify-content-between p-2 rounded bg-surface-2 border border-border">
+            <span id="cloud-user-email" class="small fw-medium text-truncate"></span>
+            <button id="btn-cloud-signout" type="button" class="btn btn-sm btn-outline-danger">Sign out</button>
+          </div>
+        </div>
+      </fieldset>
+
       <fieldset id="ad-privacy-settings" class="d-none">
         <legend class="h6" data-i18n="ads.settings.title">Advertising Preferences</legend>
         <p class="small text-muted-ui mb-1" data-i18n="ads.settings.desc">Manage your consent for Google advertising on Omnira.</p>
@@ -1095,6 +1113,20 @@
     </div>
   </div>
 
+  <!-- Immersive Ambient Visualizer Overlay -->
+  <div id="ambient-visualizer-overlay" class="ambient-visualizer-overlay d-none">
+    <div class="ambient-visualizer-header">
+      <div class="min-w-0 text-center">
+        <h3 id="visualizer-title" class="h6 mb-0 text-white text-truncate">Ambient Visualizer</h3>
+        <p id="visualizer-subtitle" class="small text-muted-ui mb-0 text-truncate">Immersive soundscapes</p>
+      </div>
+      <button id="btn-close-visualizer" type="button" class="btn btn-outline-light btn-icon rounded-pill" aria-label="Close visualizer">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+    <canvas id="ambient-canvas" class="ambient-canvas"></canvas>
+  </div>
+
   <!-- Offcanvas, Collapse, Modal, Alert and Toast are bundled in bootstrap.min.js -->
   <script src="assets/vendor/bootstrap-5.3.3/bootstrap.min.js"></script>
   <script src="assets/js/i18n.js"></script>
@@ -1105,6 +1137,7 @@
   <script src="assets/js/podcast-offline.js"></script>
   <script src="assets/js/podcasts.js"></script>
   <script src="assets/js/ads.js"></script>
+  <script type="module" src="assets/js/cloud-sync.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

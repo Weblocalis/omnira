@@ -4432,10 +4432,154 @@
     syncPlayerHeight();
     if ('ResizeObserver' in window) new ResizeObserver(syncPlayerHeight).observe(el.player);
 
+    initAmbientVisualizer();
+    initCloudSyncIntegration();
+
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./service-worker.js').catch(() => { /* PWA facultative */ });
       });
+    }
+  }
+
+  let visualizerAnimId = null;
+  let audioAnalyser = null;
+  let audioAnalysedContext = null;
+
+  function initAmbientVisualizer() {
+    const overlay = $('ambient-visualizer-overlay');
+    const openBtn = $('sheet-visualizer');
+    const closeBtn = $('btn-close-visualizer');
+    const canvas = $('ambient-canvas');
+
+    if (!overlay || !openBtn || !closeBtn || !canvas) return;
+
+    openBtn.addEventListener('click', () => {
+      closeNowPlayingSheet();
+      overlay.classList.remove('d-none');
+      startVisualizerAnimation(canvas);
+    });
+
+    closeBtn.addEventListener('click', () => {
+      overlay.classList.add('d-none');
+      stopVisualizerAnimation();
+    });
+  }
+
+  function startVisualizerAnimation(canvas) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    try {
+      if (!audioAnalysedContext && supportsWebAudioEq()) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioAnalysedContext = eqCtx || new AudioCtx();
+        audioAnalyser = audioAnalysedContext.createAnalyser();
+        audioAnalyser.fftSize = 128;
+        if (eqPreamp) {
+          eqPreamp.connect(audioAnalyser);
+          audioAnalyser.connect(audioAnalysedContext.destination);
+        }
+      }
+    } catch (e) {
+      // fallback
+    }
+
+    const bufferLength = audioAnalyser ? audioAnalyser.frequencyBinCount : 32;
+    const dataArray = new Uint8Array(bufferLength);
+
+    const render = () => {
+      visualizerAnimId = requestAnimationFrame(render);
+      canvas.width = canvas.parentElement.clientWidth || 800;
+      canvas.height = canvas.parentElement.clientHeight || 500;
+
+      ctx.fillStyle = 'rgba(9, 12, 16, 0.25)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (audioAnalyser) {
+        audioAnalyser.getByteFrequencyData(dataArray);
+      } else {
+        for (let i = 0; i < bufferLength; i++) {
+          dataArray[i] = Math.sin(Date.now() * 0.003 + i * 0.2) * 50 + 100;
+        }
+      }
+
+      const barWidth = (canvas.width / bufferLength) * 1.5;
+      let x = 0;
+
+      for (let i = 0; i < bufferLength; i++) {
+        const barHeight = (dataArray[i] / 255) * (canvas.height * 0.6);
+        const red = 120 + (i * 4) % 135;
+        const green = 80 + (barHeight / canvas.height) * 150;
+        const blue = 220;
+
+        ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+        ctx.fillRect(x, canvas.height - barHeight - 40, barWidth - 2, barHeight);
+
+        ctx.beginPath();
+        ctx.arc(x + barWidth / 2, canvas.height - barHeight - 55, 3, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fill();
+
+        x += barWidth + 2;
+      }
+    };
+    render();
+  }
+
+  function stopVisualizerAnimation() {
+    if (visualizerAnimId) {
+      cancelAnimationFrame(visualizerAnimId);
+      visualizerAnimId = null;
+    }
+  }
+
+  function initCloudSyncIntegration() {
+    if (window.OMNIRA_CLOUD_SYNC) {
+      window.OMNIRA_CLOUD_SYNC.init({
+        onAuthChange: (user) => {
+          const signinBtn = $('btn-cloud-signin');
+          const userDiv = $('cloud-sync-user');
+          const emailSpan = $('cloud-user-email');
+          if (signinBtn && userDiv && emailSpan) {
+            if (user) {
+              signinBtn.classList.add('d-none');
+              userDiv.classList.remove('d-none');
+              userDiv.classList.add('d-flex');
+              emailSpan.textContent = user.email || user.displayName || 'Connected';
+              showToast('Cloud sync connected');
+              window.OMNIRA_CLOUD_SYNC.pushToCloud({
+                favorites: [...state.favorites],
+                customStations: state.customStations,
+                history: state.history
+              });
+            } else {
+              signinBtn.classList.remove('d-none');
+              userDiv.classList.remove('d-flex');
+              userDiv.classList.add('d-none');
+            }
+          }
+        },
+        onDataLoaded: (data) => {
+          if (data && Array.isArray(data.favorites)) {
+            data.favorites.forEach((id) => state.favorites.add(id));
+            persistFavorites();
+            paintNav();
+            if (state.view === 'favorites') renderList();
+          }
+          if (data && Array.isArray(data.customStations)) {
+            state.customStations = data.customStations;
+            store.set(KEYS.custom, state.customStations);
+            rebuildCatalog();
+          }
+          showToast('Library synchronized from cloud');
+        }
+      });
+
+      const signinBtn = $('btn-cloud-signin');
+      const signoutBtn = $('btn-cloud-signout');
+      if (signinBtn) signinBtn.addEventListener('click', () => window.OMNIRA_CLOUD_SYNC.signIn());
+      if (signoutBtn) signoutBtn.addEventListener('click', () => window.OMNIRA_CLOUD_SYNC.signOutUser());
     }
   }
 

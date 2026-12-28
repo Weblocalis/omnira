@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "entities": {
+    "User": {
+      "description": "User profile and preferences synced across devices",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "UserData": {
+      "description": "User favorites, custom stations, and playback history",
+      "properties": {
+        "favorites": { "type": "array", "items": { "type": "string" } },
+        "customStations": { "type": "array", "items": { "type": "object" } },
+        "history": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "number" }
+      }
+    }
+  },
+  "firestore": {
+    "paths": {
+      "/users/{userId}": {
+        "entity": "UserData",
+        "allow": {
+          "read": "request.auth != null && request.auth.uid == userId",
+          "write": "request.auth != null && request.auth.uid == userId"
+        }
+      }
+    }
+  }
+}

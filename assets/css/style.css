@@ -3818,4 +3818,35 @@ main.container {
   line-height: 1.35;
 }
 
+/* ---------- Ambient Visualizer Overlay ---------- */
+.ambient-visualizer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1080;
+  background: rgba(9, 12, 16, 0.96);
+  backdrop-filter: blur(16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.5rem;
+}
+
+.ambient-visualizer-header {
+  width: 100%;
+  max-width: 600px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.ambient-canvas {
+  width: 100%;
+  flex-grow: 1;
+  max-height: 75vh;
+  display: block;
+}
+
+
 
