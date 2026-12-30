@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { handleStationsRequest } from './functions/_shared/radio-directory.js';
 import { handleNowPlayingRequest } from './functions/_shared/now-playing.js';
 import { handlePodcastsRequest } from './functions/_shared/podcasts.js';
-import { GoogleGenAI } from '@google/genai';
+import { generateAiMix } from './functions/_shared/ai-recommendations.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -12,7 +12,7 @@ const HOST = '0.0.0.0';
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json());
+app.use(express.json({ limit: '128kb' }));
 
 // Security and cache headers compatible with iframe embedding in AI Studio
 app.use((req, res, next) => {
@@ -54,45 +54,12 @@ app.get('/api/podcasts', (req, res) => {
 
 app.post('/api/ai/recommendations', async (req, res) => {
   try {
-    const { history, genres, mood } = req.body || {};
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({ error: 'API key not configured' });
-    }
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-    });
-
-    const prompt = `Based on user listening history: ${JSON.stringify(history || [])}, favorite genres: ${JSON.stringify(genres || [])}, and current mood/vibe: ${mood || 'relaxed'}, recommend 3 radio or podcast station concepts with title, genre, and a short description in JSON format array of objects with keys: title, genre, description.`;
-
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: prompt,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: {
-              title: { type: 'string' },
-              genre: { type: 'string' },
-              description: { type: 'string' }
-            },
-            required: ['title', 'genre', 'description']
-          }
-        }
-      }
-    });
-
-    const recommendations = JSON.parse(interaction.output_text || '[]');
-    res.json({ recommendations });
+    const result = await generateAiMix(req.body, process.env.GEMINI_API_KEY);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(result.status).json(result.body);
   } catch (err) {
-    console.error('AI recommendation error:', err);
-    res.status(500).json({ error: 'Failed to generate recommendations' });
+    console.error('AI recommendation error:', err?.message || err);
+    res.status(500).json({ error: 'ai_failed' });
   }
 });
 
@@ -130,7 +97,9 @@ app.use([
   '/node_modules',
   '/tools',
   '/tests',
-  '/functions'
+  '/functions',
+  '/firestore.rules',
+  '/firebase-blueprint.json'
 ], (req, res) => {
   res.status(404).sendFile(path.join(ROOT, '404.html'));
 });

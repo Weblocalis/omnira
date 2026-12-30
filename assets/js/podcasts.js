@@ -263,6 +263,10 @@
     storageSet(KEYS.feedCache, compact);
   }
 
+  function notifySyncChange() {
+    if (bridge && typeof bridge.onSyncChange === 'function') bridge.onSyncChange();
+  }
+
   function persistProgress() {
     const entries = Object.entries(state.progress)
       .filter(([, v]) => v && Number.isFinite(v.updatedAt))
@@ -272,15 +276,18 @@
     for (const [k, v] of entries) compact[k] = v;
     state.progress = compact;
     if (!storageSet(KEYS.progress, compact) && bridge?.onStorageError) bridge.onStorageError();
+    notifySyncChange();
   }
 
   function persistHistory() {
     state.history = state.history.slice(0, MAX_HISTORY);
     if (!storageSet(KEYS.history, state.history) && bridge?.onStorageError) bridge.onStorageError();
+    notifySyncChange();
   }
 
   function persistFavorites() {
     if (!storageSet(KEYS.favorites, [...state.favorites]) && bridge?.onStorageError) bridge.onStorageError();
+    notifySyncChange();
   }
 
   function getProgress(podcastId, episodeId) {
@@ -1166,6 +1173,7 @@
     fillFilters();
     if (state.selectedPodcastId === podcastId) closeDetail();
     else renderCatalog();
+    notifySyncChange();
     if (bridge?.showToast) bridge.showToast(tr('podcasts.customRemoved', { name: removed.title }));
   }
 
@@ -1227,6 +1235,7 @@
     if (!storageSet(KEYS.customFeeds, state.customFeeds) && bridge?.onStorageError) bridge.onStorageError();
     rebuildSources();
     fillFilters();
+    notifySyncChange();
 
     el.customUrl.value = '';
     if (el.customName) el.customName.value = '';
@@ -1297,6 +1306,144 @@
     if (el.view && !el.view.classList.contains('d-none')) {
       if (!state.selectedPodcastId) renderCatalog();
     }
+  }
+
+  function getSyncSnapshot() {
+    const progressEntries = Object.entries(state.progress)
+      .filter(([, v]) => v && Number.isFinite(v.updatedAt))
+      .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+      .slice(0, 100);
+    const podcastProgress = {};
+    for (const [k, v] of progressEntries) podcastProgress[k] = v;
+    return {
+      podcastFavorites: [...state.favorites].slice(0, 200),
+      customPodcasts: state.customFeeds.slice(0, 100),
+      podcastHistory: state.history.slice(0, MAX_HISTORY).map((h) => ({
+        podcastId: String(h.podcastId || '').slice(0, 120),
+        episodeId: String(h.episodeId || '').slice(0, 160),
+        podcastTitle: String(h.podcastTitle || '').slice(0, 140),
+        episodeTitle: String(h.episodeTitle || '').slice(0, 180),
+        imageUrl: resolveSafeImage(h.imageUrl),
+        audioUrl: isHttpUrl(h.audioUrl) ? String(h.audioUrl).slice(0, 500) : '',
+        durationSec: Number.isFinite(Number(h.durationSec)) ? Math.max(0, Math.floor(Number(h.durationSec))) : 0,
+        pubDate: String(h.pubDate || '').slice(0, 48),
+        feedUrl: isHttpUrl(h.feedUrl) ? String(h.feedUrl).slice(0, 500) : '',
+        playedAt: Number.isFinite(Number(h.playedAt)) ? Math.max(0, Math.floor(Number(h.playedAt))) : 0
+      })),
+      podcastProgress
+    };
+  }
+
+  function applySyncSnapshot(data, replace) {
+    if (!data || typeof data !== 'object') return;
+    if (Array.isArray(data.customPodcasts)) {
+      const next = [];
+      const seen = new Set();
+      const mergeList = replace ? data.customPodcasts : data.customPodcasts.concat(state.customFeeds);
+      mergeList.forEach((raw) => {
+        const norm = normalizeSource(raw, true);
+        if (!norm) return;
+        const key = norm.feedUrl.replace(/\/$/, '').toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        next.push(norm);
+      });
+      state.customFeeds = next.slice(0, 100);
+      storageSet(KEYS.customFeeds, state.customFeeds);
+    }
+    if (Array.isArray(data.podcastFavorites)) {
+      const nextFavs = replace ? new Set() : new Set(state.favorites);
+      data.podcastFavorites.slice(0, 200).forEach((id) => {
+        if (typeof id === 'string' && id && id.length <= 120) nextFavs.add(id);
+      });
+      state.favorites = nextFavs;
+      storageSet(KEYS.favorites, [...state.favorites]);
+    }
+    if (Array.isArray(data.podcastHistory)) {
+      const byKey = new Map();
+      const combined = replace ? data.podcastHistory : data.podcastHistory.concat(state.history);
+      combined.forEach((raw) => {
+        if (!raw || typeof raw !== 'object' || !raw.podcastId || !raw.episodeId) return;
+        const key = `${raw.podcastId}::${raw.episodeId}`;
+        const prev = byKey.get(key);
+        const ts = Number(raw.playedAt) || 0;
+        if (!prev || ts >= (Number(prev.playedAt) || 0)) {
+          byKey.set(key, {
+            podcastId: String(raw.podcastId).slice(0, 120),
+            episodeId: String(raw.episodeId).slice(0, 160),
+            podcastTitle: String(raw.podcastTitle || '').slice(0, 140),
+            episodeTitle: String(raw.episodeTitle || '').slice(0, 180),
+            imageUrl: resolveSafeImage(raw.imageUrl),
+            audioUrl: isHttpUrl(raw.audioUrl) ? String(raw.audioUrl) : '',
+            durationSec: Number.isFinite(Number(raw.durationSec)) ? Math.max(0, Math.floor(Number(raw.durationSec))) : 0,
+            pubDate: String(raw.pubDate || ''),
+            feedUrl: isHttpUrl(raw.feedUrl) ? String(raw.feedUrl) : '',
+            playedAt: ts
+          });
+        }
+      });
+      state.history = [...byKey.values()].sort((a, b) => b.playedAt - a.playedAt).slice(0, MAX_HISTORY);
+      storageSet(KEYS.history, state.history);
+    }
+    if (data.podcastProgress && typeof data.podcastProgress === 'object' && !Array.isArray(data.podcastProgress)) {
+      const merged = replace ? {} : { ...state.progress };
+      Object.entries(data.podcastProgress).forEach(([k, v]) => {
+        if (!k || k.length > 240 || !v || typeof v !== 'object') return;
+        const incomingTs = Number(v.updatedAt) || 0;
+        const localTs = merged[k] ? (Number(merged[k].updatedAt) || 0) : -1;
+        if (replace || incomingTs >= localTs) {
+          merged[k] = {
+            currentTime: Number.isFinite(Number(v.currentTime)) ? Math.max(0, Math.floor(Number(v.currentTime))) : 0,
+            durationSec: Number.isFinite(Number(v.durationSec)) ? Math.max(0, Math.floor(Number(v.durationSec))) : 0,
+            completed: v.completed === true,
+            updatedAt: incomingTs
+          };
+        }
+      });
+      const entries = Object.entries(merged)
+        .sort((a, b) => (Number(b[1].updatedAt) || 0) - (Number(a[1].updatedAt) || 0))
+        .slice(0, MAX_PROGRESS);
+      const compact = {};
+      for (const [k, v] of entries) compact[k] = v;
+      state.progress = compact;
+      storageSet(KEYS.progress, compact);
+    }
+
+    rebuildSources();
+    fillFilters();
+    paintFavoriteButtons();
+    paintProgressBars();
+    if (el.view && !el.view.classList.contains('d-none')) {
+      if (!state.selectedPodcastId) {
+        renderRecents();
+        renderCatalog();
+      }
+    }
+  }
+
+  function getCatalogSummary() {
+    return state.sources.map((s) => ({
+      id: s.id,
+      kind: 'podcast',
+      name: s.title,
+      genre: s.category || 'podcast',
+      country: '',
+      language: s.language || '',
+      description: s.description || '',
+      author: s.author || '',
+      imageUrl: s.imageUrl || ''
+    }));
+  }
+
+  function getFavoriteTitles() {
+    return [...state.favorites].map((id) => {
+      const s = getSourceById(id);
+      return s ? s.title : '';
+    }).filter(Boolean);
+  }
+
+  function getRecentEpisodeTitles() {
+    return state.history.slice(0, 8).map((h) => h.podcastTitle ? `${h.podcastTitle}: ${h.episodeTitle}` : h.episodeTitle).filter(Boolean);
   }
 
   function bindEvents() {
@@ -1514,6 +1661,12 @@
     revealCurrentPodcast,
     getBackupData,
     importBackupData,
+    getSyncSnapshot,
+    applySyncSnapshot,
+    getCatalogSummary,
+    getFavoriteTitles,
+    getRecentEpisodeTitles,
+    getSourceById,
     formatSeconds
   };
 })();

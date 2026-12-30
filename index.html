@@ -228,6 +228,55 @@
   <div id="recents-list" class="home-station-rail row g-2 row-cols-1 row-cols-md-3"></div>
 </section>
 
+<section id="home-ai-mix" class="home-section ai-mix-section" aria-labelledby="h-ai-mix">
+  <div class="section-head align-items-start flex-wrap gap-2">
+    <div>
+      <h2 id="h-ai-mix" class="section-title mb-1" data-i18n="aiMix.title">AI Mood Mix</h2>
+      <p class="small text-muted-ui mb-0" data-i18n="aiMix.subtitle">Pick a vibe to curate playable stations and podcasts matched to your taste.</p>
+    </div>
+    <button id="btn-ai-mix-play" type="button" class="btn btn-sm btn-accent d-none d-inline-flex align-items-center gap-1">
+      <i class="bi bi-play-fill" aria-hidden="true"></i>
+      <span data-i18n="aiMix.playMix">Play mix</span>
+    </button>
+  </div>
+
+  <div class="ai-mix-panel">
+    <div id="ai-mood-presets" class="ai-mood-grid" role="group" aria-label="Choose a mood" data-i18n-aria-label="aiMix.moodAria">
+      <button type="button" class="btn btn-outline-secondary btn-sm active" data-mood="focus" data-i18n="aiMix.mood.focus" aria-pressed="true">Focus</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-mood="relax" data-i18n="aiMix.mood.relax" aria-pressed="false">Relax</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-mood="energy" data-i18n="aiMix.mood.energy" aria-pressed="false">Energy</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-mood="night" data-i18n="aiMix.mood.night" aria-pressed="false">Late Night</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-mood="news" data-i18n="aiMix.mood.news" aria-pressed="false">News</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-mood="discover" data-i18n="aiMix.mood.discover" aria-pressed="false">Discover</button>
+    </div>
+
+    <form id="ai-mix-form" class="ai-mix-form" autocomplete="off">
+      <label for="ai-mood-input" class="visually-hidden" data-i18n="aiMix.inputLabel">Custom mood prompt</label>
+      <input id="ai-mood-input" type="text" class="form-control" maxlength="160"
+             placeholder="Or describe your mood (e.g. rainy jazz coffee, coding beats…)"
+             data-i18n-placeholder="aiMix.inputPlaceholder">
+      <button id="btn-ai-mix-generate" type="submit" class="btn btn-accent btn-touch ai-mix-submit">
+        <span data-i18n="aiMix.generate">Create Mix</span>
+      </button>
+    </form>
+
+    <div id="ai-mix-loading" class="ai-mix-state d-none" role="status" aria-live="polite">
+      <span class="spinner-border spinner-border-sm text-accent" aria-hidden="true"></span>
+      <span data-i18n="aiMix.loading">Curating your mix…</span>
+    </div>
+
+    <p id="ai-mix-error" class="ai-mix-error small mb-0 d-none" role="alert"></p>
+
+    <div id="ai-mix-output" class="d-none">
+      <div class="ai-mix-meta">
+        <h3 id="ai-mix-title" class="h6 fw-semibold mb-1"></h3>
+        <p id="ai-mix-summary" class="small text-muted-ui mb-0"></p>
+      </div>
+      <div id="ai-mix-results" class="row g-2 row-cols-1 row-cols-md-2 row-cols-xl-3 mt-1"></div>
+    </div>
+  </div>
+</section>
+
 <section id="home-local" class="home-section d-none" aria-labelledby="h-local">
   <div class="section-head">
     <div>
@@ -907,7 +956,7 @@
             </a>
             <button id="sheet-visualizer" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center justify-content-center gap-2">
               <i class="bi bi-soundwave" aria-hidden="true"></i>
-              <span>Ambient Visualizer</span>
+              <span data-i18n="visualizer.open">Ambient Visuals</span>
             </button>
           </div>
           <div id="sheet-similar-block" class="sheet-block mt-3 d-none">
@@ -1080,15 +1129,22 @@
       </fieldset>
 
       <fieldset>
-        <legend class="h6">Cloud Sync &amp; Account</legend>
-        <p class="small text-muted-ui mb-2">Sign in with Google to synchronize your favorites and playback history across all your devices.</p>
+        <legend class="h6" data-i18n="cloud.title">Cloud Sync &amp; Account</legend>
+        <p class="small text-muted-ui mb-2" data-i18n="cloud.desc">Sign in with Google to sync favorites, history, podcasts, EQ, and settings live across all your devices.</p>
         <div id="cloud-sync-actions" class="d-grid gap-2">
           <button id="btn-cloud-signin" type="button" class="btn btn-outline-secondary btn-touch d-flex align-items-center justify-content-center gap-2">
-            <i class="bi bi-google" aria-hidden="true"></i> <span>Sign in with Google</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.9h5.35c-.24 1.38-1.56 4.05-5.35 4.05-3.22 0-5.85-2.67-5.85-5.95s2.63-5.95 5.85-5.95c1.83 0 3.06.78 3.76 1.45l2.57-2.48C16.69 3.6 14.55 2.7 12 2.7 6.86 2.7 2.7 6.86 2.7 12s4.16 9.3 9.3 9.3c5.36 0 8.92-3.77 8.92-9.08 0-.61-.07-1.08-.15-1.12z"/></svg>
+            <span data-i18n="cloud.signIn">Sign in with Google</span>
           </button>
-          <div id="cloud-sync-user" class="d-none align-items-center justify-content-between p-2 rounded bg-surface-2 border border-border">
-            <span id="cloud-user-email" class="small fw-medium text-truncate"></span>
-            <button id="btn-cloud-signout" type="button" class="btn btn-sm btn-outline-danger">Sign out</button>
+          <div id="cloud-sync-user" class="d-none cloud-user-card">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <span id="cloud-user-email" class="small fw-medium text-truncate"></span>
+              <span id="cloud-sync-status" class="small text-muted-ui text-nowrap" role="status" aria-live="polite"></span>
+            </div>
+            <div class="d-flex gap-2">
+              <button id="btn-cloud-sync-now" type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" data-i18n="cloud.syncNow">Sync now</button>
+              <button id="btn-cloud-signout" type="button" class="btn btn-sm btn-outline-danger" data-i18n="cloud.signOut">Sign out</button>
+            </div>
           </div>
         </div>
       </fieldset>
@@ -1114,17 +1170,46 @@
   </div>
 
   <!-- Immersive Ambient Visualizer Overlay -->
-  <div id="ambient-visualizer-overlay" class="ambient-visualizer-overlay d-none">
+  <div id="ambient-visualizer-overlay" class="ambient-visualizer-overlay d-none" role="dialog" aria-modal="true" aria-labelledby="visualizer-title">
+    <canvas id="ambient-canvas" class="ambient-canvas" aria-hidden="true"></canvas>
+    <div class="ambient-visualizer-scrim" aria-hidden="true"></div>
+
     <div class="ambient-visualizer-header">
-      <div class="min-w-0 text-center">
-        <h3 id="visualizer-title" class="h6 mb-0 text-white text-truncate">Ambient Visualizer</h3>
-        <p id="visualizer-subtitle" class="small text-muted-ui mb-0 text-truncate">Immersive soundscapes</p>
+      <div class="ambient-track-meta min-w-0">
+        <div id="visualizer-art" class="logo ambient-art" aria-hidden="true"><i class="bi bi-broadcast"></i></div>
+        <div class="min-w-0">
+          <h2 id="visualizer-title" class="h5 mb-0 text-white text-truncate" data-i18n="visualizer.title">Ambient Visuals</h2>
+          <p id="visualizer-subtitle" class="small ambient-subtext mb-0 text-truncate" data-i18n="visualizer.subtitle">Immersive listening mode</p>
+        </div>
       </div>
-      <button id="btn-close-visualizer" type="button" class="btn btn-outline-light btn-icon rounded-pill" aria-label="Close visualizer">
+      <button id="btn-close-visualizer" type="button" class="btn btn-outline-light btn-icon ambient-close-btn"
+              aria-label="Close ambient visuals" data-i18n-aria-label="visualizer.close">
         <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
-    <canvas id="ambient-canvas" class="ambient-canvas"></canvas>
+
+    <div class="ambient-visualizer-footer">
+      <p id="visualizer-mode-caption" class="small ambient-caption mb-2 text-center" role="status" aria-live="polite"></p>
+      <div id="visualizer-modes" class="ambient-modes" role="group" aria-label="Visual mode" data-i18n-aria-label="visualizer.modesAria">
+        <button type="button" class="btn btn-sm ambient-mode-btn active" data-viz-mode="aurora" data-i18n="visualizer.mode.aurora" aria-pressed="true">Aurora</button>
+        <button type="button" class="btn btn-sm ambient-mode-btn" data-viz-mode="waves" data-i18n="visualizer.mode.waves" aria-pressed="false">Waves</button>
+        <button type="button" class="btn btn-sm ambient-mode-btn" data-viz-mode="bars" data-i18n="visualizer.mode.bars" aria-pressed="false">Bars</button>
+      </div>
+      <div class="ambient-controls">
+        <button id="viz-prev" type="button" class="btn btn-icon ambient-ctrl-btn" aria-label="Previous" data-i18n-aria-label="player.prev">
+          <i class="bi bi-skip-start-fill" aria-hidden="true"></i>
+        </button>
+        <button id="viz-play" type="button" class="btn btn-accent btn-icon ambient-play-btn" aria-label="Play" data-i18n-aria-label="player.play">
+          <i class="bi bi-play-fill" aria-hidden="true"></i>
+        </button>
+        <button id="viz-next" type="button" class="btn btn-icon ambient-ctrl-btn" aria-label="Next" data-i18n-aria-label="player.next">
+          <i class="bi bi-skip-end-fill" aria-hidden="true"></i>
+        </button>
+        <button id="viz-mute" type="button" class="btn btn-icon ambient-ctrl-btn" aria-label="Mute" data-i18n-aria-label="player.mute" aria-pressed="false">
+          <i class="bi bi-volume-up-fill" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Offcanvas, Collapse, Modal, Alert and Toast are bundled in bootstrap.min.js -->

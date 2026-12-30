@@ -22,7 +22,8 @@
     autoFailover: 'radio.autoFailover',
     dataSaver: 'radio.dataSaver',
     worldLastCache: 'radio.worldLastCache',
-    eqPreset: 'radio.eqPreset'
+    eqPreset: 'radio.eqPreset',
+    visualizerMode: 'radio.visualizerMode'
   };
   const WORLD_COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
   const WORLD_STATS_TTL_MS = 60 * 60 * 1000;
@@ -303,7 +304,12 @@
     expanded: { genres: false, countries: false, languages: false },
     localCountryCode: '',
     localStations: [],
-    eqPreset: 'flat'
+    eqPreset: 'flat',
+    visualizerMode: 'aurora',
+    aiMix: null,
+    aiMixMood: 'focus',
+    cloudSyncStatus: 'idle',
+    cloudSyncAt: 0
   };
 
   let audio = null;
@@ -1021,6 +1027,7 @@
 
   function persistFavorites() {
     if (!store.set(KEYS.favorites, [...state.favorites])) showStorageWarning();
+    scheduleCloudPush();
   }
 
   function toggleFavorite(id) {
@@ -1050,6 +1057,7 @@
     if (state.favorites.delete(id)) persistFavorites();
     state.history = state.history.filter((x) => x !== id);
     store.set(KEYS.history, state.history);
+    scheduleCloudPush();
     if (state.current && state.current.id === id) {
       state.wantPlay = false;
       releaseAudio();
@@ -1747,6 +1755,7 @@
     state.history = [id, ...state.history.filter((x) => x !== id)].slice(0, HISTORY_MAX);
     if (!store.set(KEYS.history, state.history)) showStorageWarning();
     if (state.view === 'home') renderRecents();
+    scheduleCloudPush();
   }
 
   function openFiltered(patch) {
@@ -2055,6 +2064,7 @@
     el.sheetTrackSearch.href = track ? 'https://www.google.com/search?q=' + encodeURIComponent([artist, track].filter(Boolean).join(' ')) : '#';
     el.sheetTrackSearch.classList.toggle('d-none', !track);
     el.sheetTrackBox.classList.toggle('d-none', !track && !program);
+    syncVisualizerMeta();
   }
 
   function readId3TextFrame(bytes, wantedId) {
@@ -2409,6 +2419,7 @@
       paintSpotlightState();
       paintHeroResume();
     }
+    syncVisualizerControls();
   }
 
   function paintSheetSimilar(st) {
@@ -2513,6 +2524,7 @@
       updateSleepUi();
       paintPlayerFav();
       syncSeekUi();
+      syncVisualizerMeta();
       return;
     }
 
@@ -2956,6 +2968,7 @@
       }
 
       updateEqUi();
+      scheduleCloudPush();
       if (!silent) showToast(tr('nowPlaying.eqApplied', { preset: tr('nowPlaying.eq.' + presetId) }));
       return;
     }
@@ -2979,6 +2992,7 @@
         }
       }
     }
+    scheduleCloudPush();
     if (!silent) showToast(tr('nowPlaying.eqApplied', { preset: tr('nowPlaying.eq.' + presetId) }));
   }
 
@@ -3530,6 +3544,7 @@
     state.theme = pref;
     if (!store.set(KEYS.theme, pref)) showStorageWarning();
     applyTheme();
+    scheduleCloudPush();
   }
 
   /* ---------- Langue de l'interface ---------- */
@@ -3542,6 +3557,7 @@
 
   function changeLanguage(choice) {
     if (!I18N.setLanguage(choice).saved) showStorageWarning();
+    scheduleCloudPush();
   }
 
   function updateLanguageControls() {
@@ -3587,6 +3603,9 @@
     updateSleepUi();
     updateEqUi();
     paintAdConsentStatus();
+    paintCloudStatus();
+    updateVisualizerUi();
+    if (state.aiMix) renderAiMix(state.aiMix);
   }
 
   /* ---------- Volume ---------- */
@@ -3611,6 +3630,12 @@
       if (vSlider) vSlider.value = volStr;
       if (vOut) vOut.textContent = displayVal;
     });
+    const vizMute = $('viz-mute');
+    if (vizMute) {
+      vizMute.replaceChildren(icon(name));
+      vizMute.setAttribute('aria-pressed', String(state.muted));
+      vizMute.setAttribute('aria-label', muteLabel);
+    }
   }
 
   /* ---------- Partage et stations personnalisées ---------- */
@@ -3814,6 +3839,7 @@
     };
     state.customStations.push(entry);
     if (!store.set(KEYS.custom, state.customStations)) showStorageWarning();
+    scheduleCloudPush();
 
     rebuildCatalog();
     syncFilterControls();
@@ -3907,6 +3933,7 @@
     state.history = [];
     store.set(KEYS.history, []);
     renderRecents();
+    scheduleCloudPush();
   });
 
   el.search.addEventListener('input', () => {
@@ -3954,6 +3981,7 @@
         state.sort = val;
         if (!store.set(KEYS.sort, val)) showStorageWarning();
         renderList();
+        scheduleCloudPush();
       }
     });
   }
@@ -4034,6 +4062,7 @@
       state.autoFailover = !!el.settingAutoFailover.checked;
       if (!store.set(KEYS.autoFailover, state.autoFailover)) showStorageWarning();
       showToast(tr(state.autoFailover ? 'settings.playback.failoverOn' : 'settings.playback.failoverOff'));
+      scheduleCloudPush();
     });
   }
   if (el.settingDataSaver) {
@@ -4046,6 +4075,7 @@
       else renderList();
       if (state.current) paintPlayerStation();
       showToast(tr(state.dataSaver ? 'settings.playback.dataSaverOn' : 'settings.playback.dataSaverOff'));
+      scheduleCloudPush();
     });
   }
 
@@ -4076,6 +4106,7 @@
       try { localStorage.setItem('radio.podcast.playbackRate', String(rate)); } catch (e) { /* quota or private mode */ }
       if (state.mediaMode === 'podcast') audio.playbackRate = rate;
       updateMediaSessionPosition();
+      scheduleCloudPush();
     });
   }
 
@@ -4392,7 +4423,8 @@
           el.search.value = '';
           el.clearSearch.classList.add('d-none');
         },
-        onPodcastFavoriteChanged: () => paintPlayerFav()
+        onPodcastFavoriteChanged: () => paintPlayerFav(),
+        onSyncChange: scheduleCloudPush
       });
     }
 
@@ -4432,6 +4464,10 @@
     syncPlayerHeight();
     if ('ResizeObserver' in window) new ResizeObserver(syncPlayerHeight).observe(el.player);
 
+    const savedVizMode = store.get(KEYS.visualizerMode, 'aurora');
+    state.visualizerMode = VALID_VISUALIZER_MODES.has(savedVizMode) ? savedVizMode : 'aurora';
+
+    initAiMoodMix();
     initAmbientVisualizer();
     initCloudSyncIntegration();
 
@@ -4442,145 +4478,828 @@
     }
   }
 
+  /* ---------- AI Mood Mix ---------- */
+  function buildAiCandidates() {
+    const candidates = [];
+    const seen = new Set();
+
+    const addStation = (st) => {
+      if (!st || !st.id || seen.has(`radio:${st.id}`)) return;
+      seen.add(`radio:${st.id}`);
+      candidates.push({
+        id: st.id,
+        kind: 'radio',
+        name: st.name,
+        description: [formatStationCountry(st), shown(st.genre)].filter(Boolean).join(' · '),
+        genre: st.genre === UNSPECIFIED ? '' : String(st.genre || ''),
+        language: st.language === UNSPECIFIED ? '' : String(st.language || ''),
+        country: st.country === UNSPECIFIED ? '' : String(st.country || '')
+      });
+    };
+
+    // Prioritize favorites and recent stations, then diverse catalog entries
+    state.favorites.forEach((id) => addStation(state.byId.get(id)));
+    state.history.slice(0, 12).forEach((id) => addStation(state.byId.get(id)));
+    const catalogStations = [...state.stations].sort((a, b) => (b.votes || 0) - (a.votes || 0));
+    for (const st of catalogStations) {
+      if (candidates.length >= 56) break;
+      addStation(st);
+    }
+
+    if (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getCatalogSummary === 'function') {
+      const podList = window.OMNIRA_PODCASTS.getCatalogSummary();
+      for (const pod of podList) {
+        if (candidates.length >= 80) break;
+        const podName = pod && (pod.title || pod.name);
+        if (!pod || !pod.id || !podName || seen.has(`podcast:${pod.id}`)) continue;
+        seen.add(`podcast:${pod.id}`);
+        candidates.push({
+          id: pod.id,
+          kind: 'podcast',
+          name: podName,
+          description: pod.author || pod.description || pod.category || '',
+          genre: pod.category || pod.genre || '',
+          language: pod.language || '',
+          country: ''
+        });
+      }
+    }
+
+    return candidates.slice(0, 80);
+  }
+
+  function resolveAiMixItemTitle(item) {
+    if (!item) return '';
+    if (item.kind === 'radio') {
+      const st = state.byId.get(item.id);
+      return st ? st.name : (item.title || item.id);
+    }
+    if (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getSourceById === 'function') {
+      const pod = window.OMNIRA_PODCASTS.getSourceById(item.id);
+      if (pod && pod.title) return pod.title;
+    }
+    return item.title || item.id;
+  }
+
+  function makeAiMixArt(item) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ai-mix-card-art';
+    let imageUrl = '';
+    if (item.kind === 'radio') {
+      const st = state.byId.get(item.id);
+      imageUrl = st ? resolveLogoUrl(st.logoUrl) : '';
+    } else if (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getSourceById === 'function') {
+      const pod = window.OMNIRA_PODCASTS.getSourceById(item.id);
+      imageUrl = pod ? resolveLogoUrl(pod.imageUrl) : '';
+    }
+    const fallbackIcon = item.kind === 'podcast' ? 'bi-headphones' : 'bi-broadcast';
+    if (imageUrl) {
+      const img = document.createElement('img');
+      img.src = imageUrl;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.addEventListener('error', () => { wrap.replaceChildren(icon(fallbackIcon)); }, { once: true });
+      wrap.appendChild(img);
+    } else {
+      wrap.appendChild(icon(fallbackIcon));
+    }
+    return wrap;
+  }
+
+  function playAiMixItem(item) {
+    if (!item) return;
+    if (item.kind === 'podcast' && window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.openPodcast === 'function') {
+      goTo('podcasts');
+      window.OMNIRA_PODCASTS.openPodcast(item.id);
+      return;
+    }
+    if (state.byId.has(item.id)) {
+      selectStation(item.id, true);
+    }
+  }
+
+  function renderAiMix(mix) {
+    const output = $('ai-mix-output');
+    const titleEl = $('ai-mix-title');
+    const summaryEl = $('ai-mix-summary');
+    const resultsEl = $('ai-mix-results');
+    const playAllBtn = $('btn-ai-mix-play');
+    const errEl = $('ai-mix-error');
+    if (!output || !titleEl || !summaryEl || !resultsEl || !playAllBtn || !errEl) return;
+
+    const items = mix && Array.isArray(mix.items) ? mix.items : [];
+    if (!items.length) {
+      output.classList.add('d-none');
+      playAllBtn.classList.add('d-none');
+      errEl.textContent = tr('aiMix.empty');
+      errEl.classList.remove('d-none');
+      return;
+    }
+
+    errEl.classList.add('d-none');
+    titleEl.textContent = mix.mixTitle || mix.title || tr('aiMix.title');
+    summaryEl.textContent = mix.mixSummary || mix.summary || '';
+
+    const cards = items.map((item) => {
+      const col = document.createElement('div');
+      col.className = 'col';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ai-mix-card';
+      btn.addEventListener('click', () => playAiMixItem(item));
+
+      const body = document.createElement('div');
+      body.className = 'min-w-0 flex-grow-1';
+
+      const displayTitle = resolveAiMixItemTitle(item);
+      const title = document.createElement('div');
+      title.className = 'fw-semibold small text-truncate';
+      title.textContent = displayTitle;
+
+      const meta = document.createElement('div');
+      meta.className = 'small text-muted-ui text-truncate';
+      const kindLabel = tr(item.kind === 'podcast' ? 'aiMix.kindPodcast' : 'aiMix.kindRadio');
+      meta.textContent = item.reason ? `${kindLabel} · ${item.reason}` : kindLabel;
+
+      body.append(title, meta);
+
+      const actionWrap = document.createElement('span');
+      actionWrap.className = 'ai-mix-card-action';
+      actionWrap.setAttribute('aria-hidden', 'true');
+      actionWrap.appendChild(icon(item.kind === 'podcast' ? 'bi-chevron-right' : 'bi-play-fill'));
+      btn.setAttribute('aria-label', `${displayTitle} — ${tr(item.kind === 'podcast' ? 'aiMix.openPodcast' : 'aiMix.playItem')}`);
+
+      btn.append(makeAiMixArt(item), body, actionWrap);
+      col.appendChild(btn);
+      return col;
+    });
+
+    resultsEl.replaceChildren(...cards);
+    output.classList.remove('d-none');
+    playAllBtn.classList.remove('d-none');
+  }
+
+  function initAiMoodMix() {
+    const presetGroup = $('ai-mood-presets');
+    const form = $('ai-mix-form');
+    const input = $('ai-mood-input');
+    const submitBtn = $('btn-ai-mix-generate');
+    const loadingEl = $('ai-mix-loading');
+    const errEl = $('ai-mix-error');
+    const outputEl = $('ai-mix-output');
+    const playAllBtn = $('btn-ai-mix-play');
+    if (!presetGroup || !form || !submitBtn || !loadingEl || !errEl || !outputEl) return;
+
+    const setActiveMood = (mood) => {
+      state.aiMixMood = mood;
+      presetGroup.querySelectorAll('button[data-mood]').forEach((b) => {
+        const active = b.dataset.mood === mood;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    };
+
+    presetGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-mood]');
+      if (!btn) return;
+      setActiveMood(btn.dataset.mood);
+    });
+
+    if (playAllBtn) {
+      playAllBtn.addEventListener('click', () => {
+        if (state.aiMix && Array.isArray(state.aiMix.items) && state.aiMix.items.length > 0) {
+          playAiMixItem(state.aiMix.items[0]);
+        }
+      });
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const candidates = buildAiCandidates();
+      if (!candidates.length) {
+        errEl.textContent = tr('aiMix.empty');
+        errEl.classList.remove('d-none');
+        return;
+      }
+
+      const recentStations = state.history.slice(0, 6).map((id) => state.byId.get(id)?.name).filter(Boolean);
+      const recentPods = (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getRecentEpisodeTitles === 'function')
+        ? window.OMNIRA_PODCASTS.getRecentEpisodeTitles().slice(0, 4)
+        : [];
+      const favStations = [...state.favorites].slice(0, 8).map((id) => state.byId.get(id)?.name).filter(Boolean);
+      const favPods = (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getFavoriteTitles === 'function')
+        ? window.OMNIRA_PODCASTS.getFavoriteTitles().slice(0, 6)
+        : [];
+
+      submitBtn.disabled = true;
+      errEl.classList.add('d-none');
+      outputEl.classList.add('d-none');
+      if (playAllBtn) playAllBtn.classList.add('d-none');
+      loadingEl.classList.remove('d-none');
+
+      try {
+        const res = await fetch('/api/ai/recommendations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            moodPreset: state.aiMixMood,
+            moodText: input ? input.value.trim().slice(0, 160) : '',
+            language: loc(),
+            recentHistory: [...recentStations, ...recentPods].slice(0, 10),
+            favorites: [...favStations, ...favPods].slice(0, 12),
+            candidates
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (res.status === 503 || data.error === 'ai_unavailable') {
+            errEl.textContent = tr('aiMix.errorUnavailable');
+          } else if (res.status === 429 || data.error === 'ai_rate_limited') {
+            errEl.textContent = tr('aiMix.errorRateLimited');
+          } else {
+            errEl.textContent = tr('aiMix.errorGeneric');
+          }
+          errEl.classList.remove('d-none');
+          return;
+        }
+        state.aiMix = data;
+        renderAiMix(data);
+      } catch (err) {
+        errEl.textContent = tr('aiMix.errorGeneric');
+        errEl.classList.remove('d-none');
+      } finally {
+        submitBtn.disabled = false;
+        loadingEl.classList.add('d-none');
+      }
+    });
+  }
+
+  /* ---------- Ambient Visualizer (3 Modes + Live Track Info & Controls) ---------- */
+  const VALID_VISUALIZER_MODES = new Set(['aurora', 'waves', 'bars']);
   let visualizerAnimId = null;
+  let visualizerResizeObserver = null;
+  let visualizerActive = false;
   let audioAnalyser = null;
-  let audioAnalysedContext = null;
+  let audioAnalyserConnectedPreamp = null;
+  const reducedMotionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-  function initAmbientVisualizer() {
-    const overlay = $('ambient-visualizer-overlay');
-    const openBtn = $('sheet-visualizer');
-    const closeBtn = $('btn-close-visualizer');
-    const canvas = $('ambient-canvas');
+  function isVisualizerLiveAudio() {
+    if (!audioAnalyser || !eqPreamp || eqAttachedEl !== audio || !state.wantPlay) return false;
+    const activeUrl = state.mediaMode === 'podcast'
+      ? (state.episode ? state.episode.audioUrl : '')
+      : (audio.getAttribute('src') || (state.current ? state.current.streamUrl : ''));
+    return eqCorsEnabled || isSameOriginOrBlob(activeUrl);
+  }
 
-    if (!overlay || !openBtn || !closeBtn || !canvas) return;
+  function ensureVisualizerAnalyser() {
+    if (!supportsWebAudioEq() || !eqCtx || !eqPreamp) return false;
+    try {
+      if (!audioAnalyser || audioAnalyser.context !== eqCtx) {
+        audioAnalyser = eqCtx.createAnalyser();
+        audioAnalyser.fftSize = 128;
+        audioAnalyser.smoothingTimeConstant = 0.82;
+        audioAnalyserConnectedPreamp = null;
+      }
+      if (audioAnalyserConnectedPreamp !== eqPreamp) {
+        eqPreamp.connect(audioAnalyser);
+        audioAnalyserConnectedPreamp = eqPreamp;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
 
-    openBtn.addEventListener('click', () => {
-      closeNowPlayingSheet();
-      overlay.classList.remove('d-none');
-      startVisualizerAnimation(canvas);
-    });
+  function syncVisualizerMeta() {
+    const artEl = $('visualizer-art');
+    const titleEl = $('visualizer-title');
+    const subtitleEl = $('visualizer-subtitle');
+    if (!artEl || !titleEl || !subtitleEl) return;
 
-    closeBtn.addEventListener('click', () => {
-      overlay.classList.add('d-none');
-      stopVisualizerAnimation();
-    });
+    if (state.mediaMode === 'podcast' && state.podcast && state.episode) {
+      const pod = state.podcast;
+      const ep = state.episode;
+      titleEl.textContent = ep.title;
+      subtitleEl.textContent = [pod.title, pod.author && pod.author !== pod.title ? pod.author : ''].filter(Boolean).join(' · ');
+      const logo = makePodcastArtworkLogo(ep.imageUrl || pod.imageUrl);
+      artEl.replaceChildren(...logo.childNodes);
+      return;
+    }
+
+    if (state.current) {
+      titleEl.textContent = state.current.name;
+      const currentTrack = state.nowPlayingForId === state.current.id ? state.nowPlayingTrack : '';
+      const currentArtist = state.nowPlayingForId === state.current.id ? state.nowPlayingArtist : '';
+      const trackLine = [currentArtist, currentTrack].filter(Boolean).join(' — ');
+      subtitleEl.textContent = trackLine || [formatStationCountry(state.current), shown(state.current.genre)].filter(Boolean).join(' · ');
+      const logo = makeLogo(state.current, false);
+      artEl.replaceChildren(...logo.childNodes);
+      return;
+    }
+
+    titleEl.textContent = tr('visualizer.title');
+    subtitleEl.textContent = tr('visualizer.subtitle');
+    artEl.replaceChildren(icon('bi-broadcast'));
+  }
+
+  function syncVisualizerControls() {
+    const playBtn = $('viz-play');
+    const prevBtn = $('viz-prev');
+    const nextBtn = $('viz-next');
+    const isPod = state.mediaMode === 'podcast';
+    const hasItem = hasActiveMedia();
+
+    if (playBtn) {
+      playBtn.replaceChildren(icon(state.wantPlay ? 'bi-pause-fill' : 'bi-play-fill'));
+      playBtn.setAttribute('aria-label', tr(state.wantPlay ? 'player.pause' : 'player.play'));
+      playBtn.disabled = !hasItem;
+    }
+    const canPrev = isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(-1)) : state.stations.length > 1;
+    const canNext = isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) : state.stations.length > 1;
+    if (prevBtn) {
+      prevBtn.disabled = !canPrev;
+      prevBtn.setAttribute('aria-label', tr(isPod ? 'podcasts.prevEpisode' : 'player.prev'));
+    }
+    if (nextBtn) {
+      nextBtn.disabled = !canNext;
+      nextBtn.setAttribute('aria-label', tr(isPod ? 'podcasts.nextEpisode' : 'player.next'));
+    }
+    updateVisualizerCaption();
+  }
+
+  function updateVisualizerCaption() {
+    const cap = $('visualizer-mode-caption');
+    if (!cap) return;
+    if (reducedMotionQuery && reducedMotionQuery.matches) {
+      cap.textContent = tr('visualizer.reducedMotion');
+    } else if (isVisualizerLiveAudio()) {
+      cap.textContent = tr('visualizer.liveAudio');
+    } else {
+      cap.textContent = tr('visualizer.ambientMotion');
+    }
+  }
+
+  function updateVisualizerUi() {
+    const modesGroup = $('visualizer-modes');
+    if (modesGroup) {
+      modesGroup.querySelectorAll('button[data-viz-mode]').forEach((btn) => {
+        const active = btn.dataset.vizMode === state.visualizerMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+    syncVisualizerMeta();
+    syncVisualizerControls();
+  }
+
+  function setVisualizerMode(mode) {
+    if (!VALID_VISUALIZER_MODES.has(mode)) return;
+    state.visualizerMode = mode;
+    store.set(KEYS.visualizerMode, mode);
+    updateVisualizerUi();
+    scheduleCloudPush();
+  }
+
+  function sizeVisualizerCanvas(canvas) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(1, Math.floor(window.innerWidth));
+    const height = Math.max(1, Math.floor(window.innerHeight));
+    if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+    }
+    return { width, height, dpr };
+  }
+
+  function drawAmbientFrame(ctx, canvas, bins, timeSec, energy) {
+    const { width, height, dpr } = sizeVisualizerCanvas(canvas);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+    bgGrad.addColorStop(0, '#070a0f');
+    bgGrad.addColorStop(1, '#0d1422');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    if (state.visualizerMode === 'aurora') {
+      const orbs = [
+        { cx: width * (0.28 + Math.sin(timeSec * 0.24) * 0.14), cy: height * (0.38 + Math.cos(timeSec * 0.18) * 0.1), r: Math.max(width, height) * (0.34 + energy * 0.12), c: 'rgba(56, 189, 248, 0.34)' },
+        { cx: width * (0.72 + Math.cos(timeSec * 0.21) * 0.14), cy: height * (0.48 + Math.sin(timeSec * 0.26) * 0.12), r: Math.max(width, height) * (0.32 + energy * 0.14), c: 'rgba(99, 102, 241, 0.32)' },
+        { cx: width * (0.5 + Math.sin(timeSec * 0.15) * 0.18), cy: height * (0.64 + Math.cos(timeSec * 0.22) * 0.08), r: Math.max(width, height) * (0.28 + energy * 0.1), c: 'rgba(45, 212, 191, 0.24)' }
+      ];
+      ctx.globalCompositeOperation = 'screen';
+      orbs.forEach((o) => {
+        const g = ctx.createRadialGradient(o.cx, o.cy, 0, o.cx, o.cy, o.r);
+        g.addColorStop(0, o.c);
+        g.addColorStop(1, 'rgba(7, 10, 15, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(o.cx, o.cy, o.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalCompositeOperation = 'source-over';
+      return;
+    }
+
+    if (state.visualizerMode === 'waves') {
+      const layers = [
+        { amp: 28 + energy * 48, freq: 0.006, speed: 0.9, y: height * 0.48, color: 'rgba(56, 189, 248, 0.36)', width: 2.5 },
+        { amp: 36 + energy * 56, freq: 0.0045, speed: -0.65, y: height * 0.52, color: 'rgba(129, 140, 248, 0.38)', width: 2.5 },
+        { amp: 22 + energy * 40, freq: 0.0085, speed: 1.2, y: height * 0.56, color: 'rgba(45, 212, 191, 0.32)', width: 2 }
+      ];
+      layers.forEach((layer, idx) => {
+        ctx.beginPath();
+        for (let x = 0; x <= width; x += 8) {
+          const binIdx = Math.min(bins.length - 1, Math.floor((x / width) * bins.length));
+          const boost = (bins[binIdx] / 255) * (18 + idx * 6);
+          const y = layer.y + Math.sin(x * layer.freq + timeSec * layer.speed) * (layer.amp + boost);
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = layer.color;
+        ctx.lineWidth = layer.width;
+        ctx.stroke();
+      });
+      return;
+    }
+
+    // Bars mode (centered symmetric spectrum)
+    const count = 36;
+    const maxSpan = Math.min(width * 0.86, 680);
+    const step = maxSpan / count;
+    const barW = Math.max(4, step * 0.6);
+    const startX = (width - maxSpan) / 2 + (step - barW) / 2;
+    const centerY = height * 0.5;
+    for (let i = 0; i < count; i++) {
+      const binIdx = Math.min(bins.length - 1, Math.floor((i / count) * bins.length));
+      const val = bins[binIdx] / 255;
+      const barH = Math.max(10, val * Math.min(height * 0.36, 220));
+      const x = startX + i * step;
+      const grad = ctx.createLinearGradient(x, centerY - barH / 2, x, centerY + barH / 2);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.86)');
+      grad.addColorStop(1, 'rgba(99, 102, 241, 0.58)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, centerY - barH / 2, barW, barH);
+    }
   }
 
   function startVisualizerAnimation(canvas) {
+    stopVisualizerAnimation();
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    visualizerActive = true;
 
-    try {
-      if (!audioAnalysedContext && supportsWebAudioEq()) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        audioAnalysedContext = eqCtx || new AudioCtx();
-        audioAnalyser = audioAnalysedContext.createAnalyser();
-        audioAnalyser.fftSize = 128;
-        if (eqPreamp) {
-          eqPreamp.connect(audioAnalyser);
-          audioAnalyser.connect(audioAnalysedContext.destination);
-        }
-      }
-    } catch (e) {
-      // fallback
-    }
+    const liveReady = ensureVisualizerAnalyser();
+    const bins = new Uint8Array(audioAnalyser ? audioAnalyser.frequencyBinCount : 48);
+    updateVisualizerCaption();
 
-    const bufferLength = audioAnalyser ? audioAnalyser.frequencyBinCount : 32;
-    const dataArray = new Uint8Array(bufferLength);
+    const renderFrame = (nowMs) => {
+      if (!visualizerActive) return;
+      const reduced = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+      const timeSec = reduced ? 0.8 : nowMs * 0.001;
+      const live = liveReady && isVisualizerLiveAudio();
 
-    const render = () => {
-      visualizerAnimId = requestAnimationFrame(render);
-      canvas.width = canvas.parentElement.clientWidth || 800;
-      canvas.height = canvas.parentElement.clientHeight || 500;
-
-      ctx.fillStyle = 'rgba(9, 12, 16, 0.25)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      if (audioAnalyser) {
-        audioAnalyser.getByteFrequencyData(dataArray);
+      if (live) {
+        audioAnalyser.getByteFrequencyData(bins);
       } else {
-        for (let i = 0; i < bufferLength; i++) {
-          dataArray[i] = Math.sin(Date.now() * 0.003 + i * 0.2) * 50 + 100;
+        for (let i = 0; i < bins.length; i++) {
+          const wave = reduced
+            ? 0.45 + 0.25 * Math.sin(i * 0.32)
+            : 0.38 + 0.3 * Math.sin(timeSec * 1.4 + i * 0.28) + 0.16 * Math.cos(timeSec * 0.8 - i * 0.19);
+          bins[i] = Math.max(12, Math.min(220, Math.round(wave * 175)));
         }
       }
 
-      const barWidth = (canvas.width / bufferLength) * 1.5;
-      let x = 0;
+      let sum = 0;
+      for (let i = 0; i < bins.length; i++) sum += bins[i];
+      const energy = bins.length ? sum / (bins.length * 255) : 0.25;
 
-      for (let i = 0; i < bufferLength; i++) {
-        const barHeight = (dataArray[i] / 255) * (canvas.height * 0.6);
-        const red = 120 + (i * 4) % 135;
-        const green = 80 + (barHeight / canvas.height) * 150;
-        const blue = 220;
+      drawAmbientFrame(ctx, canvas, bins, timeSec, energy);
+      updateVisualizerCaption();
 
-        ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
-        ctx.fillRect(x, canvas.height - barHeight - 40, barWidth - 2, barHeight);
-
-        ctx.beginPath();
-        ctx.arc(x + barWidth / 2, canvas.height - barHeight - 55, 3, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-        ctx.fill();
-
-        x += barWidth + 2;
+      if (!reduced) {
+        visualizerAnimId = requestAnimationFrame(renderFrame);
       }
     };
-    render();
+
+    renderFrame(performance.now());
   }
 
   function stopVisualizerAnimation() {
+    visualizerActive = false;
     if (visualizerAnimId) {
       cancelAnimationFrame(visualizerAnimId);
       visualizerAnimId = null;
     }
   }
 
-  function initCloudSyncIntegration() {
-    if (window.OMNIRA_CLOUD_SYNC) {
-      window.OMNIRA_CLOUD_SYNC.init({
-        onAuthChange: (user) => {
-          const signinBtn = $('btn-cloud-signin');
-          const userDiv = $('cloud-sync-user');
-          const emailSpan = $('cloud-user-email');
-          if (signinBtn && userDiv && emailSpan) {
-            if (user) {
-              signinBtn.classList.add('d-none');
-              userDiv.classList.remove('d-none');
-              userDiv.classList.add('d-flex');
-              emailSpan.textContent = user.email || user.displayName || 'Connected';
-              showToast('Cloud sync connected');
-              window.OMNIRA_CLOUD_SYNC.pushToCloud({
-                favorites: [...state.favorites],
-                customStations: state.customStations,
-                history: state.history
-              });
-            } else {
-              signinBtn.classList.remove('d-none');
-              userDiv.classList.remove('d-flex');
-              userDiv.classList.add('d-none');
-            }
-          }
-        },
-        onDataLoaded: (data) => {
-          if (data && Array.isArray(data.favorites)) {
-            data.favorites.forEach((id) => state.favorites.add(id));
-            persistFavorites();
-            paintNav();
-            if (state.view === 'favorites') renderList();
-          }
-          if (data && Array.isArray(data.customStations)) {
-            state.customStations = data.customStations;
-            store.set(KEYS.custom, state.customStations);
-            rebuildCatalog();
-          }
-          showToast('Library synchronized from cloud');
+  function initAmbientVisualizer() {
+    const overlay = $('ambient-visualizer-overlay');
+    const openBtn = $('sheet-visualizer');
+    const closeBtn = $('btn-close-visualizer');
+    const canvas = $('ambient-canvas');
+    const modesGroup = $('visualizer-modes');
+    const vizPlay = $('viz-play');
+    const vizPrev = $('viz-prev');
+    const vizNext = $('viz-next');
+    const vizMute = $('viz-mute');
+    if (!overlay || !openBtn || !closeBtn || !canvas) return;
+
+    const closeVisualizer = () => {
+      if (overlay.classList.contains('d-none')) return;
+      overlay.classList.add('d-none');
+      stopVisualizerAnimation();
+      openBtn.focus();
+    };
+
+    openBtn.addEventListener('click', () => {
+      closeNowPlayingSheet();
+      overlay.classList.remove('d-none');
+      updateVisualizerUi();
+      closeBtn.focus();
+      startVisualizerAnimation(canvas);
+    });
+
+    closeBtn.addEventListener('click', closeVisualizer);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !overlay.classList.contains('d-none')) {
+        closeVisualizer();
+      }
+    });
+
+    if (modesGroup) {
+      modesGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-viz-mode]');
+        if (!btn) return;
+        setVisualizerMode(btn.dataset.vizMode);
+        if (visualizerActive && reducedMotionQuery && reducedMotionQuery.matches) {
+          startVisualizerAnimation(canvas);
         }
       });
-
-      const signinBtn = $('btn-cloud-signin');
-      const signoutBtn = $('btn-cloud-signout');
-      if (signinBtn) signinBtn.addEventListener('click', () => window.OMNIRA_CLOUD_SYNC.signIn());
-      if (signoutBtn) signoutBtn.addEventListener('click', () => window.OMNIRA_CLOUD_SYNC.signOutUser());
     }
+
+    if (vizPlay) vizPlay.addEventListener('click', togglePlay);
+    if (vizPrev) {
+      vizPrev.addEventListener('click', () => {
+        if (state.mediaMode === 'podcast' && window.OMNIRA_PODCASTS) window.OMNIRA_PODCASTS.stepEpisode(-1);
+        else stepStation(-1);
+      });
+    }
+    if (vizNext) {
+      vizNext.addEventListener('click', () => {
+        if (state.mediaMode === 'podcast' && window.OMNIRA_PODCASTS) window.OMNIRA_PODCASTS.stepEpisode(1);
+        else stepStation(1);
+      });
+    }
+    if (vizMute) vizMute.addEventListener('click', toggleMuteState);
+
+    if ('ResizeObserver' in window && !visualizerResizeObserver) {
+      visualizerResizeObserver = new ResizeObserver(() => {
+        if (visualizerActive && reducedMotionQuery && reducedMotionQuery.matches) {
+          startVisualizerAnimation(canvas);
+        }
+      });
+      visualizerResizeObserver.observe(overlay);
+    }
+    if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
+      reducedMotionQuery.addEventListener('change', () => {
+        if (visualizerActive) startVisualizerAnimation(canvas);
+      });
+    }
+    updateVisualizerUi();
+  }
+
+  /* ---------- Cloud Sync (Live Across Devices) ---------- */
+  function getCloudSyncSnapshot() {
+    const podSnap = (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getSyncSnapshot === 'function')
+      ? window.OMNIRA_PODCASTS.getSyncSnapshot()
+      : {};
+    const favoriteWorldStations = state.worldSaved.filter((s) => s && state.favorites.has(s.id)).slice(0, 100);
+    return {
+      favorites: [...state.favorites],
+      history: state.history.slice(0, 24),
+      customStations: state.customStations.slice(0, 100),
+      worldStations: favoriteWorldStations,
+      podcastFavorites: podSnap.podcastFavorites || [],
+      customPodcasts: podSnap.customPodcasts || [],
+      podcastHistory: podSnap.podcastHistory || [],
+      podcastProgress: podSnap.podcastProgress || {},
+      preferences: {
+        theme: state.theme,
+        language: I18N.getPreference(),
+        sort: state.sort,
+        autoFailover: state.autoFailover,
+        dataSaver: state.dataSaver,
+        eqPreset: state.eqPreset,
+        podcastPlaybackRate: state.podcastPlaybackRate,
+        visualizerMode: state.visualizerMode
+      }
+    };
+  }
+
+  function scheduleCloudPush() {
+    if (window.OMNIRA_CLOUD_SYNC && typeof window.OMNIRA_CLOUD_SYNC.schedulePush === 'function') {
+      window.OMNIRA_CLOUD_SYNC.schedulePush(getCloudSyncSnapshot, 1500);
+    }
+  }
+
+  function paintCloudStatus() {
+    const statusEl = $('cloud-sync-status');
+    if (!statusEl) return;
+    const status = state.cloudSyncStatus || 'idle';
+    if (status === 'synced' && state.cloudSyncAt) {
+      const timeText = new Date(state.cloudSyncAt).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' });
+      statusEl.textContent = tr('cloud.status.syncedAt', { time: timeText });
+      return;
+    }
+    const keyMap = {
+      idle: 'cloud.status.idle',
+      syncing: 'cloud.status.syncing',
+      synced: 'cloud.status.synced',
+      offline: 'cloud.status.offline',
+      error: 'cloud.status.error'
+    };
+    statusEl.textContent = tr(keyMap[status] || 'cloud.status.idle');
+  }
+
+  function applyCloudData(data, isInitial) {
+    if (!data || typeof data !== 'object') return;
+    const replace = !isInitial;
+
+    if (Array.isArray(data.customStations)) {
+      if (replace) {
+        state.customStations = data.customStations.filter((r) => normalizeStation(r));
+      } else {
+        const seen = new Set(state.customStations.map((s) => s.id));
+        data.customStations.forEach((raw) => {
+          const st = normalizeStation(raw);
+          if (st && !seen.has(st.id)) {
+            seen.add(st.id);
+            state.customStations.push(raw);
+          }
+        });
+      }
+      store.set(KEYS.custom, state.customStations);
+    }
+
+    if (Array.isArray(data.worldStations)) {
+      const savedMap = new Map(replace ? [] : state.worldSaved.map((s) => [s.id, s]));
+      data.worldStations.forEach((raw) => {
+        const st = normalizeStation(raw);
+        if (st && st.world) savedMap.set(st.id, st);
+      });
+      state.worldSaved = [...savedMap.values()].slice(0, 100);
+      store.set(KEYS.worldSaved, state.worldSaved);
+    }
+
+    rebuildCatalog();
+
+    if (Array.isArray(data.favorites)) {
+      if (replace) {
+        state.favorites = new Set(data.favorites.filter((id) => typeof id === 'string' && id && id.length <= 120));
+      } else {
+        data.favorites.forEach((id) => {
+          if (typeof id === 'string' && id && id.length <= 120) state.favorites.add(id);
+        });
+      }
+      store.set(KEYS.favorites, [...state.favorites]);
+    }
+
+    if (Array.isArray(data.history)) {
+      const incoming = data.history.filter((id) => typeof id === 'string' && id);
+      if (replace) {
+        state.history = incoming.slice(0, HISTORY_MAX);
+      } else {
+        const merged = [];
+        [...state.history, ...incoming].forEach((id) => {
+          if (!merged.includes(id)) merged.push(id);
+        });
+        state.history = merged.slice(0, HISTORY_MAX);
+      }
+      store.set(KEYS.history, state.history);
+    }
+
+    if (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.applySyncSnapshot === 'function') {
+      window.OMNIRA_PODCASTS.applySyncSnapshot(data, replace);
+    }
+
+    if (data.preferences && typeof data.preferences === 'object') {
+      const prefs = data.preferences;
+      if (prefs.theme === 'light' || prefs.theme === 'dark' || prefs.theme === 'auto') {
+        state.theme = prefs.theme;
+        store.set(KEYS.theme, prefs.theme);
+        applyTheme();
+      }
+      if (typeof prefs.language === 'string' && prefs.language !== I18N.getPreference()) {
+        I18N.setLanguage(prefs.language);
+      }
+      if (prefs.sort === 'alpha' || prefs.sort === 'popular' || prefs.sort === 'recent') {
+        state.sort = prefs.sort;
+        store.set(KEYS.sort, prefs.sort);
+        if (el.sortSelect) el.sortSelect.value = prefs.sort;
+      }
+      if (typeof prefs.autoFailover === 'boolean') {
+        state.autoFailover = prefs.autoFailover;
+        store.set(KEYS.autoFailover, prefs.autoFailover);
+        if (el.settingAutoFailover) el.settingAutoFailover.checked = prefs.autoFailover;
+      }
+      if (typeof prefs.dataSaver === 'boolean') {
+        state.dataSaver = prefs.dataSaver;
+        store.set(KEYS.dataSaver, prefs.dataSaver);
+        if (el.settingDataSaver) el.settingDataSaver.checked = prefs.dataSaver;
+      }
+      if (typeof prefs.eqPreset === 'string' && EQ_PRESETS[prefs.eqPreset] && prefs.eqPreset !== state.eqPreset) {
+        setEqPreset(prefs.eqPreset, true);
+      }
+      if ([1, 1.25, 1.5, 2].includes(Number(prefs.podcastPlaybackRate))) {
+        state.podcastPlaybackRate = Number(prefs.podcastPlaybackRate);
+        try { localStorage.setItem('radio.podcast.playbackRate', String(state.podcastPlaybackRate)); } catch (e) { /* storage unavailable */ }
+        if (el.podcastSpeedSelect) el.podcastSpeedSelect.value = String(state.podcastPlaybackRate);
+        if (state.mediaMode === 'podcast') audio.playbackRate = state.podcastPlaybackRate;
+      }
+      if (VALID_VISUALIZER_MODES.has(prefs.visualizerMode)) {
+        state.visualizerMode = prefs.visualizerMode;
+        store.set(KEYS.visualizerMode, prefs.visualizerMode);
+        updateVisualizerUi();
+      }
+    }
+
+    paintNav();
+    paintAllFavButtons();
+    paintCardStates();
+    paintPlayerFav();
+    if (state.view === 'home') renderHome();
+    else if (state.view !== 'podcasts') renderList();
+  }
+
+  let cloudSyncBound = false;
+
+  function initCloudSyncIntegration() {
+    if (cloudSyncBound) return;
+    if (!window.OMNIRA_CLOUD_SYNC) {
+      window.addEventListener('omnira:cloud-sync-ready', initCloudSyncIntegration, { once: true });
+      return;
+    }
+    cloudSyncBound = true;
+
+    const signinBtn = $('btn-cloud-signin');
+    const signoutBtn = $('btn-cloud-signout');
+    const syncNowBtn = $('btn-cloud-sync-now');
+    const userDiv = $('cloud-sync-user');
+    const emailSpan = $('cloud-user-email');
+
+    window.OMNIRA_CLOUD_SYNC.init({
+      onAuthChange: (user) => {
+        if (!signinBtn || !userDiv || !emailSpan) return;
+        if (user) {
+          signinBtn.classList.add('d-none');
+          userDiv.classList.remove('d-none');
+          emailSpan.textContent = user.email || user.displayName || tr('cloud.connected');
+          showToast(tr('cloud.connected'));
+        } else {
+          signinBtn.classList.remove('d-none');
+          userDiv.classList.add('d-none');
+          state.cloudSyncStatus = 'idle';
+          state.cloudSyncAt = 0;
+          paintCloudStatus();
+        }
+      },
+      onDataLoaded: (data, _updatedAt, isInitial) => {
+        applyCloudData(data, Boolean(isInitial));
+        showToast(tr('cloud.syncedFromCloud'));
+      },
+      getSnapshot: getCloudSyncSnapshot,
+      onSyncStatus: (status, detail) => {
+        state.cloudSyncStatus = status || 'idle';
+        if (status === 'synced' && typeof detail === 'number') {
+          state.cloudSyncAt = detail;
+        }
+        paintCloudStatus();
+      }
+    });
+
+    if (signinBtn) {
+      signinBtn.addEventListener('click', async () => {
+        const ok = await window.OMNIRA_CLOUD_SYNC.signIn();
+        if (!ok && state.cloudSyncStatus === 'error') showToast(tr('cloud.signInError'));
+      });
+    }
+    if (signoutBtn) {
+      signoutBtn.addEventListener('click', async () => {
+        const ok = await window.OMNIRA_CLOUD_SYNC.signOutUser();
+        if (ok) showToast(tr('cloud.signedOut'));
+      });
+    }
+    if (syncNowBtn) {
+      syncNowBtn.addEventListener('click', () => {
+        window.OMNIRA_CLOUD_SYNC.syncNow();
+      });
+    }
+    paintCloudStatus();
   }
 
   init();

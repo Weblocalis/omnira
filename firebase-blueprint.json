@@ -1,32 +1,74 @@
 {
   "version": 1,
   "entities": {
-    "User": {
-      "description": "User profile and preferences synced across devices",
+    "UserSyncLibrary": {
+      "description": "Synchronized Omnira library, podcasts, EQ preset, and user preferences for an authenticated account",
+      "type": "object",
       "properties": {
-        "uid": { "type": "string", "maxLength": 128 },
-        "email": { "type": "string", "maxLength": 256 },
-        "displayName": { "type": "string", "maxLength": 128 },
+        "favorites": {
+          "type": "array",
+          "maxItems": 500,
+          "items": { "type": "string", "maxLength": 120 }
+        },
+        "history": {
+          "type": "array",
+          "maxItems": 24,
+          "items": { "type": "string", "maxLength": 120 }
+        },
+        "customStations": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "object" }
+        },
+        "worldStations": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "object" }
+        },
+        "podcastFavorites": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "type": "string", "maxLength": 120 }
+        },
+        "customPodcasts": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "type": "object" }
+        },
+        "podcastHistory": {
+          "type": "array",
+          "maxItems": 24,
+          "items": { "type": "object" }
+        },
+        "podcastProgress": {
+          "type": "object",
+          "description": "Map of podcastId::episodeId -> { currentTime, durationSec, completed, updatedAt } (max 100 entries)"
+        },
+        "preferences": {
+          "type": "object",
+          "properties": {
+            "theme": { "type": "string", "enum": ["light", "dark", "auto"] },
+            "language": { "type": "string", "maxLength": 16 },
+            "sort": { "type": "string", "enum": ["popular", "alpha", "recent"] },
+            "autoFailover": { "type": "boolean" },
+            "dataSaver": { "type": "boolean" },
+            "eqPreset": { "type": "string", "enum": ["flat", "rock", "pop", "classical", "vocal", "jazz", "bass"] },
+            "podcastPlaybackRate": { "type": "number" },
+            "visualizerMode": { "type": "string", "enum": ["aurora", "waves", "bars"] }
+          }
+        },
         "updatedAt": { "type": "number" }
-      }
-    },
-    "UserData": {
-      "description": "User favorites, custom stations, and playback history",
-      "properties": {
-        "favorites": { "type": "array", "items": { "type": "string" } },
-        "customStations": { "type": "array", "items": { "type": "object" } },
-        "history": { "type": "array", "items": { "type": "string" } },
-        "updatedAt": { "type": "number" }
-      }
+      },
+      "required": ["updatedAt"]
     }
   },
   "firestore": {
     "paths": {
       "/users/{userId}": {
-        "entity": "UserData",
+        "entity": "UserSyncLibrary",
         "allow": {
           "read": "request.auth != null && request.auth.uid == userId",
-          "write": "request.auth != null && request.auth.uid == userId"
+          "write": "request.auth != null && request.auth.uid == userId && valid schema bounds"
         }
       }
     }

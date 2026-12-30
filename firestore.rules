@@ -1,8 +1,54 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidPrefs(prefs) {
+      return prefs is map
+        && prefs.keys().hasOnly([
+          'theme', 'language', 'sort', 'autoFailover',
+          'dataSaver', 'eqPreset', 'podcastPlaybackRate', 'visualizerMode'
+        ])
+        && (!('theme' in prefs) || prefs.theme in ['light', 'dark', 'auto'])
+        && (!('language' in prefs) || (prefs.language is string && prefs.language.size() <= 16))
+        && (!('sort' in prefs) || prefs.sort in ['popular', 'alpha', 'recent'])
+        && (!('autoFailover' in prefs) || prefs.autoFailover is bool)
+        && (!('dataSaver' in prefs) || prefs.dataSaver is bool)
+        && (!('eqPreset' in prefs) || prefs.eqPreset in ['flat', 'rock', 'pop', 'classical', 'vocal', 'jazz', 'bass'])
+        && (!('podcastPlaybackRate' in prefs) || prefs.podcastPlaybackRate in [1, 1.25, 1.5, 2])
+        && (!('visualizerMode' in prefs) || prefs.visualizerMode in ['aurora', 'waves', 'bars']);
+    }
+
+    function isValidUserSync(data) {
+      return data is map
+        && data.keys().hasOnly([
+          'favorites', 'history', 'customStations', 'worldStations',
+          'podcastFavorites', 'customPodcasts', 'podcastHistory',
+          'podcastProgress', 'preferences', 'updatedAt'
+        ])
+        && ('updatedAt' in data) && data.updatedAt is number && data.updatedAt > 0
+        && (!('favorites' in data) || (data.favorites is list && data.favorites.size() <= 500))
+        && (!('history' in data) || (data.history is list && data.history.size() <= 24))
+        && (!('customStations' in data) || (data.customStations is list && data.customStations.size() <= 100))
+        && (!('worldStations' in data) || (data.worldStations is list && data.worldStations.size() <= 100))
+        && (!('podcastFavorites' in data) || (data.podcastFavorites is list && data.podcastFavorites.size() <= 200))
+        && (!('customPodcasts' in data) || (data.customPodcasts is list && data.customPodcasts.size() <= 100))
+        && (!('podcastHistory' in data) || (data.podcastHistory is list && data.podcastHistory.size() <= 24))
+        && (!('podcastProgress' in data) || (data.podcastProgress is map && data.podcastProgress.size() <= 100))
+        && (!('preferences' in data) || isValidPrefs(data.preferences));
+    }
+
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create, update: if isOwner(userId) && isValidUserSync(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
