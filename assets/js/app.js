@@ -23,8 +23,14 @@
     dataSaver: 'radio.dataSaver',
     worldLastCache: 'radio.worldLastCache',
     eqPreset: 'radio.eqPreset',
-    visualizerMode: 'radio.visualizerMode'
+    visualizerMode: 'radio.visualizerMode',
+    collections: 'radio.collections',
+    podcastAutoPlay: 'radio.podcastAutoPlayNext',
+    byokPrefix: 'radio.byok.gemini.'
   };
+  const MAX_COLLECTIONS = 24;
+  const MAX_COLLECTION_STATIONS = 100;
+  const MAX_PLAY_QUEUE = 40;
   const WORLD_COUNTRIES_TTL_MS = 12 * 60 * 60 * 1000;
   const WORLD_STATS_TTL_MS = 60 * 60 * 1000;
   const WORLD_PAGE_SIZE = 36;
@@ -308,6 +314,13 @@
     visualizerMode: 'aurora',
     aiMix: null,
     aiMixMood: 'focus',
+    collections: [],
+    activeCollectionId: '',
+    editingCollectionId: '',
+    assignStationId: '',
+    playQueue: [],
+    playQueueIndex: -1,
+    podcastAutoPlayNext: true,
     cloudSyncStatus: 'idle',
     cloudSyncAt: 0
   };
@@ -396,11 +409,24 @@
     sheetSleepRemaining: $('sheet-sleep-remaining'), sleepOptions: $('sleep-options'),
     radioSleepBlock: $('radio-sleep-block'), podcastOptionsBlock: $('podcast-options-block'),
     podcastSleepSelect: $('podcast-sleep-select'), podcastSleepRemaining: $('podcast-sleep-remaining'),
-    podcastSpeedSelect: $('podcast-speed-select'),
+    podcastSpeedSelect: $('podcast-speed-select'), settingPodcastAutoplay: $('setting-podcast-autoplay'),
     eqBlock: $('eq-presets-block'), eqActiveLabel: $('eq-active-label'),
     eqCurve: $('eq-curve'), eqPresets: $('eq-presets'), eqNote: $('eq-note'),
     sheetShare: $('sheet-share'), sheetLocate: $('sheet-locate'), sheetWebsite: $('sheet-website'),
+    sheetAddQueue: $('sheet-add-queue'), sheetCollect: $('sheet-collect'),
+    sheetQueueBlock: $('sheet-queue-block'), sheetQueueTitle: $('sheet-queue-title'),
+    sheetQueueCount: $('sheet-queue-count'), btnClearQueue: $('btn-clear-queue'), sheetQueueList: $('sheet-queue-list'),
     sheetSimilarBlock: $('sheet-similar-block'), sheetSimilarPlay: $('sheet-similar-play'), sheetSimilarList: $('sheet-similar-list'),
+    collectionsSection: $('collections-section'), collectionsList: $('collections-list'),
+    collectionActiveBar: $('collection-active-bar'), collectionActiveName: $('collection-active-name'),
+    btnNewCollection: $('btn-new-collection'), btnPlayCollection: $('btn-play-collection'),
+    btnRenameCollection: $('btn-rename-collection'), btnDeleteCollection: $('btn-delete-collection'),
+    collectionModal: $('collection-modal'), collectionModalTitle: $('collection-modal-title'),
+    collectionNameInput: $('collection-name-input'), btnSaveCollection: $('btn-save-collection'),
+    assignCollectionModal: $('assign-collection-modal'), assignCollectionStationName: $('assign-collection-station-name'),
+    assignCollectionList: $('assign-collection-list'), assignCollectionQuickName: $('assign-collection-quick-name'),
+    btnAssignCreateCollection: $('btn-assign-create-collection'),
+    shortcutsModal: $('shortcuts-modal'), btnOpenShortcuts: $('btn-open-shortcuts'), btnSettingsShortcuts: $('btn-settings-shortcuts'),
     customModal: $('custom-station-modal'), customError: $('custom-form-error'),
     customName: $('custom-name'), customUrl: $('custom-url'),
     customCountry: $('custom-country'), customGenre: $('custom-genre'),
@@ -658,6 +684,24 @@
       a.appendChild(icon('bi-box-arrow-up-right'));
       card.appendChild(a);
     }
+
+    const queueBtn = document.createElement('button');
+    queueBtn.type = 'button';
+    queueBtn.className = 'station-action btn-queue';
+    queueBtn.dataset.action = 'queue';
+    queueBtn.title = tr('queue.addStation');
+    queueBtn.setAttribute('aria-label', tr('queue.addStationAria', { name: st.name }));
+    queueBtn.appendChild(icon('bi-plus-lg'));
+    card.appendChild(queueBtn);
+
+    const collectBtn = document.createElement('button');
+    collectBtn.type = 'button';
+    collectBtn.className = 'station-action btn-collect';
+    collectBtn.dataset.action = 'collect';
+    collectBtn.title = tr('collections.addAction');
+    collectBtn.setAttribute('aria-label', tr('collections.addActionAria', { name: st.name }));
+    collectBtn.appendChild(icon('bi-folder-plus'));
+    card.appendChild(collectBtn);
 
     const fav = document.createElement('button');
     fav.type = 'button';
@@ -965,6 +1009,21 @@
   }
 
   function favoriteStations(q) {
+    if (state.view === 'favorites' && state.activeCollectionId) {
+      const col = state.collections.find((c) => c.id === state.activeCollectionId);
+      if (col) {
+        const idSet = new Set(col.stationIds);
+        return [...state.byId.values()]
+          .filter((s) => idSet.has(s.id) && matchesSearch(s, q))
+          .sort(compareStations);
+      }
+    }
+    return [...state.byId.values()]
+      .filter((s) => state.favorites.has(s.id) && matchesSearch(s, q))
+      .sort(compareStations);
+  }
+
+  function allFavoriteStations(q) {
     return [...state.byId.values()]
       .filter((s) => state.favorites.has(s.id) && matchesSearch(s, q))
       .sort(compareStations);
@@ -1049,12 +1108,278 @@
     showToast(tr(adding ? 'station.fav.add' : 'station.fav.remove'));
   }
 
+  /* ---------- Custom Collections ---------- */
+  function normalizeCollection(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 80) : '';
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 60) : '';
+    if (!id || !name) return null;
+    const seen = new Set();
+    const stationIds = [];
+    if (Array.isArray(raw.stationIds)) {
+      for (const sid of raw.stationIds) {
+        if (typeof sid !== 'string') continue;
+        const t = sid.trim();
+        if (!t || t.length > 120 || seen.has(t)) continue;
+        seen.add(t);
+        stationIds.push(t);
+        if (stationIds.length >= MAX_COLLECTION_STATIONS) break;
+      }
+    }
+    return {
+      id,
+      name,
+      stationIds,
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Math.max(0, Math.floor(Number(raw.updatedAt))) : Date.now()
+    };
+  }
+
+  function persistCollections() {
+    if (!store.set(KEYS.collections, state.collections)) showStorageWarning();
+    scheduleCloudPush();
+  }
+
+  function openModalSafely(modalEl) {
+    if (!window.bootstrap || !modalEl) return;
+    const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+    const activeOc = document.querySelector('.offcanvas.show');
+    if (activeOc) {
+      const oc = window.bootstrap.Offcanvas.getInstance(activeOc);
+      if (oc) {
+        activeOc.addEventListener('hidden.bs.offcanvas', () => modal.show(), { once: true });
+        oc.hide();
+        return;
+      }
+    }
+    modal.show();
+  }
+
+  function renderCollectionsSection() {
+    if (!el.collectionsSection || !el.collectionsList) return;
+    const inFav = state.view === 'favorites';
+    el.collectionsSection.classList.toggle('d-none', !inFav);
+    if (!inFav) return;
+
+    if (state.activeCollectionId && !state.collections.some((c) => c.id === state.activeCollectionId)) {
+      state.activeCollectionId = '';
+    }
+
+    const totalFavCount = allFavoriteStations('').length;
+    const buttons = [];
+
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'collection-chip-card' + (!state.activeCollectionId ? ' active' : '');
+    allBtn.dataset.collectionId = '';
+    allBtn.setAttribute('aria-pressed', String(!state.activeCollectionId));
+    const allLabel = document.createElement('span');
+    allLabel.textContent = tr('collections.allFavorites');
+    const allCount = document.createElement('span');
+    allCount.className = 'collection-chip-count tabular-nums';
+    allCount.textContent = I18N.number(totalFavCount);
+    allBtn.append(allLabel, allCount);
+    buttons.push(allBtn);
+
+    state.collections.forEach((col) => {
+      const active = state.activeCollectionId === col.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'collection-chip-card' + (active ? ' active' : '');
+      btn.dataset.collectionId = col.id;
+      btn.setAttribute('aria-pressed', String(active));
+      const label = document.createElement('span');
+      label.textContent = col.name;
+      const count = document.createElement('span');
+      count.className = 'collection-chip-count tabular-nums';
+      const validCount = col.stationIds.filter((id) => state.byId.has(id)).length;
+      count.textContent = I18N.number(validCount);
+      btn.append(label, count);
+      buttons.push(btn);
+    });
+
+    el.collectionsList.replaceChildren(...buttons);
+
+    const activeCol = state.collections.find((c) => c.id === state.activeCollectionId) || null;
+    if (el.collectionActiveBar && el.collectionActiveName) {
+      el.collectionActiveBar.classList.toggle('d-none', !activeCol);
+      if (activeCol) {
+        const validCount = activeCol.stationIds.filter((id) => state.byId.has(id)).length;
+        el.collectionActiveName.textContent = `${activeCol.name} · ${trn('count.stations', validCount)}`;
+      }
+    }
+  }
+
+  function createCollectionRecord(name) {
+    const clean = String(name || '').trim().slice(0, 60);
+    if (!clean) return null;
+    if (state.collections.length >= MAX_COLLECTIONS) {
+      showToast(tr('collections.maxReached'));
+      return null;
+    }
+    const slug = normalize(clean).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'col';
+    const col = {
+      id: 'col-' + slug + '-' + Date.now().toString(36),
+      name: clean,
+      stationIds: [],
+      updatedAt: Date.now()
+    };
+    state.collections.unshift(col);
+    persistCollections();
+    return col;
+  }
+
+  function openCollectionModal(editingId = '') {
+    if (!el.collectionModal || !el.collectionNameInput) return;
+    state.editingCollectionId = editingId || '';
+    const existing = state.editingCollectionId
+      ? state.collections.find((c) => c.id === state.editingCollectionId)
+      : null;
+    if (el.collectionModalTitle) {
+      el.collectionModalTitle.textContent = tr(existing ? 'collections.renameTitle' : 'collections.createTitle');
+    }
+    el.collectionNameInput.value = existing ? existing.name : '';
+    openModalSafely(el.collectionModal);
+    setTimeout(() => { if (el.collectionNameInput) el.collectionNameInput.focus(); }, 180);
+  }
+
+  function saveCollectionFromModal() {
+    if (!el.collectionNameInput) return;
+    const clean = el.collectionNameInput.value.trim().slice(0, 60);
+    if (!clean) {
+      el.collectionNameInput.focus();
+      return;
+    }
+    if (state.editingCollectionId) {
+      const target = state.collections.find((c) => c.id === state.editingCollectionId);
+      if (target) {
+        target.name = clean;
+        target.updatedAt = Date.now();
+        persistCollections();
+        showToast(tr('collections.renamed', { name: clean }));
+      }
+    } else {
+      const created = createCollectionRecord(clean);
+      if (!created) return;
+      if (state.view === 'favorites') state.activeCollectionId = created.id;
+      showToast(tr('collections.created', { name: clean }));
+    }
+    state.editingCollectionId = '';
+    if (window.bootstrap && el.collectionModal) {
+      const m = window.bootstrap.Modal.getInstance(el.collectionModal);
+      if (m) m.hide();
+    }
+    if (state.view === 'favorites') renderList();
+  }
+
+  function deleteActiveCollection() {
+    if (!state.activeCollectionId) return;
+    const idx = state.collections.findIndex((c) => c.id === state.activeCollectionId);
+    if (idx === -1) return;
+    const removed = state.collections[idx];
+    state.collections.splice(idx, 1);
+    state.activeCollectionId = '';
+    persistCollections();
+    renderList();
+    showToast(tr('collections.deleted', { name: removed.name }));
+  }
+
+  function playActiveCollection() {
+    const col = state.collections.find((c) => c.id === state.activeCollectionId);
+    if (!col) return;
+    const stations = col.stationIds.map((id) => state.byId.get(id)).filter(Boolean);
+    if (!stations.length) {
+      showToast(tr('collections.emptyPlay'));
+      return;
+    }
+    const items = stations.map((st, idx) => ({
+      uid: `q-col-${col.id}-${st.id}-${idx}`,
+      kind: 'radio',
+      id: st.id,
+      title: st.name
+    }));
+    enqueueQueueItems(items, { replace: true, playIndex: 0, playNow: true });
+  }
+
+  function toggleStationInCollection(collectionId, stationId) {
+    const col = state.collections.find((c) => c.id === collectionId);
+    const st = state.byId.get(stationId);
+    if (!col || !st) return;
+    const idx = col.stationIds.indexOf(stationId);
+    if (idx >= 0) {
+      col.stationIds.splice(idx, 1);
+    } else {
+      if (col.stationIds.length >= MAX_COLLECTION_STATIONS) return;
+      col.stationIds.push(stationId);
+      if (st.world) rememberWorldStation(st);
+    }
+    col.updatedAt = Date.now();
+    persistCollections();
+    if (state.view === 'favorites') renderList();
+    showToast(tr('collections.updated', { name: col.name }));
+  }
+
+  function renderAssignCollectionList() {
+    if (!el.assignCollectionList) return;
+    const stationId = state.assignStationId;
+    if (!state.collections.length) {
+      const emptyP = document.createElement('p');
+      emptyP.className = 'small text-muted-ui mb-0';
+      emptyP.textContent = tr('collections.empty');
+      el.assignCollectionList.replaceChildren(emptyP);
+      return;
+    }
+    const rows = state.collections.map((col) => {
+      const checked = col.stationIds.includes(stationId);
+      const row = document.createElement('label');
+      row.className = 'assign-collection-row';
+      const titleWrap = document.createElement('span');
+      titleWrap.className = 'min-w-0 flex-grow-1';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'fw-medium small d-block text-truncate';
+      nameEl.textContent = col.name;
+      const countEl = document.createElement('span');
+      countEl.className = 'small text-muted-ui tabular-nums';
+      countEl.textContent = trn('count.stations', col.stationIds.filter((id) => state.byId.has(id)).length);
+      titleWrap.append(nameEl, countEl);
+
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.className = 'form-check-input';
+      box.checked = checked;
+      box.addEventListener('change', () => {
+        toggleStationInCollection(col.id, stationId);
+        renderAssignCollectionList();
+      });
+
+      row.append(titleWrap, box);
+      return row;
+    });
+    el.assignCollectionList.replaceChildren(...rows);
+  }
+
+  function openAssignCollectionModal(stationId) {
+    const st = state.byId.get(stationId);
+    if (!st || !el.assignCollectionModal) return;
+    state.assignStationId = st.id;
+    if (el.assignCollectionStationName) el.assignCollectionStationName.textContent = st.name;
+    if (el.assignCollectionQuickName) el.assignCollectionQuickName.value = '';
+    renderAssignCollectionList();
+    openModalSafely(el.assignCollectionModal);
+  }
+
   function removeCustomStation(id) {
     const idx = state.customStations.findIndex((s) => s.id === id);
     if (idx === -1) return;
     state.customStations.splice(idx, 1);
     if (!store.set(KEYS.custom, state.customStations)) showStorageWarning();
     if (state.favorites.delete(id)) persistFavorites();
+    let colsChanged = false;
+    state.collections.forEach((col) => {
+      const before = col.stationIds.length;
+      col.stationIds = col.stationIds.filter((sid) => sid !== id);
+      if (col.stationIds.length !== before) colsChanged = true;
+    });
+    if (colsChanged) store.set(KEYS.collections, state.collections);
     state.history = state.history.filter((x) => x !== id);
     store.set(KEYS.history, state.history);
     scheduleCloudPush();
@@ -1192,7 +1517,8 @@
     const inFav = state.view === 'favorites';
     const q = normalize(state.filters.query);
     if (inFav && displayItems.length === 0) {
-      if (q && favoriteStations('').length > 0) showEmpty('bi-search', tr('empty.noFavoritesMatch'), false);
+      if (state.activeCollectionId) showEmpty('bi-folder', tr('collections.empty'), false);
+      else if (q && allFavoriteStations('').length > 0) showEmpty('bi-search', tr('empty.noFavoritesMatch'), false);
       else showEmpty('bi-heart', tr('empty.noFavorites'), true);
     } else if (!inFav && !state.worldLoading && displayItems.length === 0) {
       showEmpty('bi-search', tr('empty.noMatch'), false);
@@ -1206,12 +1532,14 @@
     const q = normalize(state.filters.query);
     const items = inFav ? favoriteStations(q) : catalogItems();
 
+    renderCollectionsSection();
+
     const nextSignature = [
       catalogVisitId,
       state.view,
       state.sort,
       state.dataSaver ? 1 : 0,
-      inFav ? q : state.worldQueryKey,
+      inFav ? (state.activeCollectionId + '|' + q) : state.worldQueryKey,
       (!inFav && state.worldError) ? 'err' : ''
     ].join('|');
     if (nextSignature !== catalogRenderSignature) {
@@ -1792,7 +2120,7 @@
     if (el.topNavFavorites) setCurrentPage(el.topNavFavorites, inFav);
     el.navFavorites.querySelector('i').className = 'bi ' + (inFav ? 'bi-heart-fill' : 'bi-heart');
     if (el.headerFav) el.headerFav.querySelector('i').className = 'bi ' + (inFav ? 'bi-heart-fill' : 'bi-heart');
-    const n = favoriteStations('').length;
+    const n = allFavoriteStations('').length;
     const formattedCount = I18N.number(n);
     el.favBadge.textContent = formattedCount;
     el.favBadge.classList.toggle('d-none', n === 0);
@@ -2270,7 +2598,243 @@
     seekTo((audio.currentTime || 0) + deltaSec);
   }
 
+  /* ---------- Continuous Play Queue & Up Next ---------- */
+  function syncQueueNavButtons() {
+    const isPod = state.mediaMode === 'podcast';
+    const hasCustomQueue = state.playQueue.length > 0 && state.playQueueIndex >= 0;
+    const canPrev = hasCustomQueue
+      ? canStepQueue(-1)
+      : (isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(-1)) : state.stations.length > 1);
+    const canNext = hasCustomQueue
+      ? canStepQueue(1)
+      : (isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) : state.stations.length > 1);
+    const prevLabel = tr(isPod && !hasCustomQueue ? 'podcasts.prevEpisode' : 'player.prev');
+    const nextLabel = tr(isPod && !hasCustomQueue ? 'podcasts.nextEpisode' : 'player.next');
+
+    [el.prev, el.sheetPrev].forEach((b) => {
+      if (b) { b.disabled = !canPrev; b.title = prevLabel; b.setAttribute('aria-label', prevLabel); }
+    });
+    [el.next, el.sheetNext].forEach((b) => {
+      if (b) { b.disabled = !canNext; b.title = nextLabel; b.setAttribute('aria-label', nextLabel); }
+    });
+    const vizPrev = $('viz-prev');
+    const vizNext = $('viz-next');
+    if (vizPrev) { vizPrev.disabled = !canPrev; vizPrev.setAttribute('aria-label', prevLabel); }
+    if (vizNext) { vizNext.disabled = !canNext; vizNext.setAttribute('aria-label', nextLabel); }
+  }
+
+  function canStepQueue(delta) {
+    if (!state.playQueue.length || state.playQueueIndex < 0) return false;
+    const next = state.playQueueIndex + delta;
+    return next >= 0 && next < state.playQueue.length;
+  }
+
+  function renderSheetQueue() {
+    if (!el.sheetQueueBlock || !el.sheetQueueList) return;
+    if (state.playQueue.length > 0) {
+      el.sheetQueueBlock.classList.remove('d-none');
+      if (el.sheetQueueTitle) el.sheetQueueTitle.textContent = tr('queue.title');
+      if (el.sheetQueueCount) el.sheetQueueCount.textContent = I18N.number(state.playQueue.length);
+      if (el.btnClearQueue) el.btnClearQueue.classList.remove('d-none');
+
+      const rows = state.playQueue.map((item, idx) => {
+        const active = idx === state.playQueueIndex;
+        const row = document.createElement('div');
+        row.className = 'sheet-queue-item' + (active ? ' is-active' : '');
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = 'sheet-queue-play';
+        playBtn.setAttribute('aria-label', tr('queue.playingItem', { title: item.title || '' }));
+        playBtn.addEventListener('click', () => playQueueItemAt(idx));
+
+        const art = makeAiMixArt(item);
+        const textWrap = document.createElement('div');
+        textWrap.className = 'min-w-0 flex-grow-1';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'fw-semibold small text-truncate';
+        titleEl.textContent = item.title || resolveAiMixItemTitle(item);
+        const metaEl = document.createElement('div');
+        metaEl.className = 'small text-muted-ui text-truncate';
+        const kindTxt = tr(item.kind === 'podcast' ? 'aiMix.kindPodcast' : 'aiMix.kindRadio');
+        metaEl.textContent = item.subtitle ? `${kindTxt} · ${item.subtitle}` : kindTxt;
+        textWrap.append(titleEl, metaEl);
+        playBtn.append(art, textWrap);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn btn-outline-secondary btn-sm sheet-queue-remove';
+        removeBtn.setAttribute('aria-label', tr('queue.removeItem', { title: item.title || '' }));
+        removeBtn.title = tr('queue.removeItem', { title: item.title || '' });
+        removeBtn.appendChild(icon('bi-x-lg'));
+        removeBtn.addEventListener('click', () => removeFromQueue(item.uid));
+
+        row.append(playBtn, removeBtn);
+        return row;
+      });
+      el.sheetQueueList.replaceChildren(...rows);
+      syncQueueNavButtons();
+      return;
+    }
+
+    if (state.mediaMode === 'podcast' && window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getPlaybackQueueState === 'function') {
+      const podQueue = window.OMNIRA_PODCASTS.getPlaybackQueueState();
+      if (podQueue && podQueue.upcomingEpisodes.length > 0) {
+        el.sheetQueueBlock.classList.remove('d-none');
+        if (el.sheetQueueTitle) el.sheetQueueTitle.textContent = tr('queue.upNextPodcast');
+        if (el.sheetQueueCount) el.sheetQueueCount.textContent = I18N.number(podQueue.upcomingEpisodes.length);
+        if (el.btnClearQueue) el.btnClearQueue.classList.add('d-none');
+        const rows = podQueue.upcomingEpisodes.map((ep) => {
+          const row = document.createElement('div');
+          row.className = 'sheet-queue-item';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sheet-queue-play';
+          btn.addEventListener('click', () => {
+            window.OMNIRA_PODCASTS.playEpisode(podQueue.podcast, ep, podQueue.upcomingEpisodes);
+          });
+          const art = makePodcastArtworkLogo(ep.imageUrl || podQueue.podcast.imageUrl);
+          art.className = 'ai-mix-card-art';
+          const txt = document.createElement('div');
+          txt.className = 'min-w-0 flex-grow-1';
+          const tEl = document.createElement('div');
+          tEl.className = 'fw-semibold small text-truncate';
+          tEl.textContent = ep.title;
+          const mEl = document.createElement('div');
+          mEl.className = 'small text-muted-ui text-truncate';
+          mEl.textContent = podQueue.podcast.title;
+          txt.append(tEl, mEl);
+          btn.append(art, txt);
+          row.appendChild(btn);
+          return row;
+        });
+        el.sheetQueueList.replaceChildren(...rows);
+        syncQueueNavButtons();
+        return;
+      }
+    }
+
+    el.sheetQueueBlock.classList.add('d-none');
+    el.sheetQueueList.replaceChildren();
+    if (el.sheetQueueCount) el.sheetQueueCount.textContent = '';
+    syncQueueNavButtons();
+  }
+
+  function enqueueQueueItems(rawItems, opts = {}) {
+    const incoming = (Array.isArray(rawItems) ? rawItems : []).filter(Boolean).slice(0, MAX_PLAY_QUEUE);
+    if (!incoming.length) return;
+    const withUid = incoming.map((item, i) => ({
+      ...item,
+      uid: item.uid || `q-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 6)}`
+    }));
+
+    if (opts.replace) {
+      state.playQueue = withUid;
+      state.playQueueIndex = -1;
+    } else {
+      state.playQueue = state.playQueue.concat(withUid).slice(0, MAX_PLAY_QUEUE);
+      if (state.playQueueIndex < 0 && opts.playNow) state.playQueueIndex = 0;
+    }
+
+    if (opts.playNow) {
+      const targetIdx = Number.isInteger(opts.playIndex) ? opts.playIndex : 0;
+      playQueueItemAt(targetIdx);
+    } else {
+      renderSheetQueue();
+      showToast(tr('queue.added', { title: withUid[0].title || '' }));
+    }
+  }
+
+  async function playQueueItemAt(idx) {
+    if (idx < 0 || idx >= state.playQueue.length) return false;
+    const item = state.playQueue[idx];
+    state.playQueueIndex = idx;
+    renderSheetQueue();
+
+    if (item.kind === 'radio') {
+      if (state.byId.has(item.id)) {
+        selectStation(item.id, true, { fromQueue: true });
+        return true;
+      }
+      if (idx + 1 < state.playQueue.length) return playQueueItemAt(idx + 1);
+      return false;
+    }
+
+    if (item.kind === 'podcast' && window.OMNIRA_PODCASTS) {
+      if (item.podcast && item.episode && typeof window.OMNIRA_PODCASTS.playEpisode === 'function') {
+        await window.OMNIRA_PODCASTS.playEpisode(item.podcast, item.episode, item.queue || [item.episode]);
+        renderSheetQueue();
+        return true;
+      }
+      if (typeof window.OMNIRA_PODCASTS.playShowLatestEpisode === 'function') {
+        const started = await window.OMNIRA_PODCASTS.playShowLatestEpisode(item.id);
+        renderSheetQueue();
+        if (started) return true;
+        goTo('podcasts');
+        window.OMNIRA_PODCASTS.openPodcast(item.id);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function removeFromQueue(uid) {
+    const idx = state.playQueue.findIndex((item) => item.uid === uid);
+    if (idx === -1) return;
+    state.playQueue.splice(idx, 1);
+    if (state.playQueue.length === 0) state.playQueueIndex = -1;
+    else if (idx < state.playQueueIndex) state.playQueueIndex--;
+    else if (idx === state.playQueueIndex) state.playQueueIndex = -1;
+    renderSheetQueue();
+    showToast(tr('queue.removed'));
+  }
+
+  function clearPlayQueue() {
+    state.playQueue = [];
+    state.playQueueIndex = -1;
+    renderSheetQueue();
+    showToast(tr('queue.cleared'));
+  }
+
+  function addStationToQueue(stationId) {
+    const st = state.byId.get(stationId);
+    if (!st) return;
+    if (st.world) rememberWorldStation(st);
+    enqueueQueueItems([{
+      kind: 'radio',
+      id: st.id,
+      title: st.name,
+      subtitle: formatStationCountry(st)
+    }]);
+  }
+
+  function addPodcastEpisodeToQueue(podcast, ep, queue) {
+    if (!podcast || !ep || !isSafePodcastAudioUrl(ep.audioUrl)) return;
+    enqueueQueueItems([{
+      kind: 'podcast',
+      id: podcast.id,
+      episodeId: ep.id,
+      podcast: { ...podcast },
+      episode: { ...ep },
+      queue: Array.isArray(queue) && queue.length ? queue : [ep],
+      title: ep.title,
+      subtitle: podcast.title
+    }]);
+  }
+
+  function addCurrentToQueue() {
+    if (state.mediaMode === 'podcast' && state.podcast && state.episode) {
+      addPodcastEpisodeToQueue(state.podcast, state.episode, [state.episode]);
+    } else if (state.current) {
+      addStationToQueue(state.current.id);
+    }
+  }
+
   function stepPrevNext(delta) {
+    if (canStepQueue(delta)) {
+      playQueueItemAt(state.playQueueIndex + delta);
+      return;
+    }
     if (state.mediaMode === 'podcast' && window.OMNIRA_PODCASTS) {
       window.OMNIRA_PODCASTS.stepEpisode(delta);
       return;
@@ -2375,10 +2939,15 @@
       btn.disabled = !hasItem;
     });
 
-    const canPrev = isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(-1)) : state.stations.length > 1;
-    const canNext = isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) : state.stations.length > 1;
-    const prevLabel = tr(isPod ? 'podcasts.prevEpisode' : 'player.prev');
-    const nextLabel = tr(isPod ? 'podcasts.nextEpisode' : 'player.next');
+    const hasCustomQueue = state.playQueue.length > 0 && state.playQueueIndex >= 0;
+    const canPrev = hasCustomQueue
+      ? canStepQueue(-1)
+      : (isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(-1)) : state.stations.length > 1);
+    const canNext = hasCustomQueue
+      ? canStepQueue(1)
+      : (isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) : state.stations.length > 1);
+    const prevLabel = tr(isPod && !hasCustomQueue ? 'podcasts.prevEpisode' : 'player.prev');
+    const nextLabel = tr(isPod && !hasCustomQueue ? 'podcasts.nextEpisode' : 'player.next');
     el.playerOpen.disabled = !hasItem;
     el.expandPlayer.disabled = !hasItem;
     el.prev.disabled = !canPrev;
@@ -2420,6 +2989,7 @@
       paintHeroResume();
     }
     syncVisualizerControls();
+    renderSheetQueue();
   }
 
   function paintSheetSimilar(st) {
@@ -2521,9 +3091,13 @@
       }
       if (el.podcastOptionsBlock) el.podcastOptionsBlock.classList.remove('d-none');
       if (el.podcastSpeedSelect) el.podcastSpeedSelect.value = String(state.podcastPlaybackRate || 1);
+      if (el.settingPodcastAutoplay) el.settingPodcastAutoplay.checked = state.podcastAutoPlayNext;
+      if (el.sheetAddQueue) el.sheetAddQueue.disabled = false;
+      if (el.sheetCollect) el.sheetCollect.classList.add('d-none');
       updateSleepUi();
       paintPlayerFav();
       syncSeekUi();
+      renderSheetQueue();
       syncVisualizerMeta();
       return;
     }
@@ -2561,9 +3135,12 @@
       paintSheetSimilar(st);
     }
     if (el.podcastOptionsBlock) el.podcastOptionsBlock.classList.add('d-none');
+    if (el.sheetAddQueue) el.sheetAddQueue.disabled = !st;
+    if (el.sheetCollect) el.sheetCollect.classList.toggle('d-none', !st);
     updateSleepUi();
     paintPlayerFav();
     syncSeekUi();
+    renderSheetQueue();
   }
 
   /* ---------- Minuterie de sommeil ---------- */
@@ -3302,6 +3879,12 @@
   function selectStation(id, autoplay, opts) {
     const st = state.byId.get(id);
     if (!st) return;
+    if (!opts || !opts.fromQueue) {
+      const currentQItem = state.playQueueIndex >= 0 ? state.playQueue[state.playQueueIndex] : null;
+      if (!currentQItem || currentQItem.kind !== 'radio' || currentQItem.id !== id) {
+        state.playQueueIndex = -1;
+      }
+    }
     if (state.mediaMode === 'podcast') {
       savePodcastProgressNow(false);
       state.mediaMode = 'radio';
@@ -3457,7 +4040,11 @@
           showToast(tr('nowPlaying.sleepEnded'));
           return;
         }
-        if (window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) {
+        if (canStepQueue(1)) {
+          playQueueItemAt(state.playQueueIndex + 1);
+          return;
+        }
+        if (state.podcastAutoPlayNext && window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) {
           window.OMNIRA_PODCASTS.stepEpisode(1);
         } else {
           setStatus('ready');
@@ -3604,7 +4191,9 @@
     updateEqUi();
     paintAdConsentStatus();
     paintCloudStatus();
+    paintByokUi();
     updateVisualizerUi();
+    renderSheetQueue();
     if (state.aiMix) renderAiMix(state.aiMix);
   }
 
@@ -3686,6 +4275,7 @@
         language: s.language, genre: s.genre, logoUrl: s.logoUrl, website: s.website,
         hls: s.hls, bitrate: s.bitrate, codec: s.codec, votes: s.votes, world: true
       })),
+      collections: state.collections,
       ...(window.OMNIRA_PODCASTS ? window.OMNIRA_PODCASTS.getBackupData() : {}),
       preferences: {
         theme: state.theme,
@@ -3693,7 +4283,8 @@
         language: I18N.getPreference(),
         autoFailover: state.autoFailover,
         dataSaver: state.dataSaver,
-        eqPreset: state.eqPreset
+        eqPreset: state.eqPreset,
+        podcastAutoPlayNext: state.podcastAutoPlayNext
       }
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -3766,6 +4357,17 @@
           });
           persistFavorites();
         }
+        if (Array.isArray(data.collections)) {
+          const existingIds = new Set(state.collections.map((c) => c.id));
+          data.collections.slice(0, MAX_COLLECTIONS).forEach((rawCol) => {
+            const norm = normalizeCollection(rawCol);
+            if (norm && !existingIds.has(norm.id) && state.collections.length < MAX_COLLECTIONS) {
+              existingIds.add(norm.id);
+              state.collections.push(norm);
+            }
+          });
+          persistCollections();
+        }
         if (data.preferences && typeof data.preferences === 'object') {
           if (data.preferences.theme === 'light' || data.preferences.theme === 'dark' || data.preferences.theme === 'auto') {
             setTheme(data.preferences.theme);
@@ -3789,6 +4391,11 @@
           }
           if (typeof data.preferences.eqPreset === 'string' && EQ_PRESETS[data.preferences.eqPreset]) {
             setEqPreset(data.preferences.eqPreset, true);
+          }
+          if (typeof data.preferences.podcastAutoPlayNext === 'boolean') {
+            state.podcastAutoPlayNext = data.preferences.podcastAutoPlayNext;
+            store.set(KEYS.podcastAutoPlay, state.podcastAutoPlayNext);
+            if (el.settingPodcastAutoplay) el.settingPodcastAutoplay.checked = state.podcastAutoPlayNext;
           }
         }
         if (window.OMNIRA_PODCASTS) window.OMNIRA_PODCASTS.importBackupData(data);
@@ -3866,6 +4473,8 @@
     const id = card.dataset.id;
     if (btn.dataset.action === 'play') selectStation(id, true);
     else if (btn.dataset.action === 'favorite') toggleFavorite(id);
+    else if (btn.dataset.action === 'queue') addStationToQueue(id);
+    else if (btn.dataset.action === 'collect') openAssignCollectionModal(id);
     else if (btn.dataset.action === 'remove-custom') removeCustomStation(id);
   }
   [el.list, el.homeFavoritesList, el.recents, el.localList, el.momentList, el.picks].forEach((c) => {
@@ -4187,6 +4796,61 @@
   if (el.sheetMute) el.sheetMute.addEventListener('click', toggleMuteState);
   if (el.sheetVolume) el.sheetVolume.addEventListener('input', () => setVolumeFromInput(el.sheetVolume));
 
+  if (el.settingPodcastAutoplay) {
+    el.settingPodcastAutoplay.addEventListener('change', () => {
+      state.podcastAutoPlayNext = !!el.settingPodcastAutoplay.checked;
+      if (!store.set(KEYS.podcastAutoPlay, state.podcastAutoPlayNext)) showStorageWarning();
+      showToast(tr(state.podcastAutoPlayNext ? 'nowPlaying.autoPlayOn' : 'nowPlaying.autoPlayOff'));
+      scheduleCloudPush();
+    });
+  }
+  if (el.sheetAddQueue) el.sheetAddQueue.addEventListener('click', addCurrentToQueue);
+  if (el.btnClearQueue) el.btnClearQueue.addEventListener('click', clearPlayQueue);
+  if (el.sheetCollect) {
+    el.sheetCollect.addEventListener('click', () => {
+      if (state.current) openAssignCollectionModal(state.current.id);
+    });
+  }
+  if (el.collectionsList) {
+    el.collectionsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-collection-id]');
+      if (!btn) return;
+      state.activeCollectionId = btn.dataset.collectionId || '';
+      renderList();
+    });
+  }
+  if (el.btnNewCollection) el.btnNewCollection.addEventListener('click', () => openCollectionModal(''));
+  if (el.btnRenameCollection) el.btnRenameCollection.addEventListener('click', () => openCollectionModal(state.activeCollectionId));
+  if (el.btnDeleteCollection) el.btnDeleteCollection.addEventListener('click', deleteActiveCollection);
+  if (el.btnPlayCollection) el.btnPlayCollection.addEventListener('click', playActiveCollection);
+  if (el.btnSaveCollection) el.btnSaveCollection.addEventListener('click', saveCollectionFromModal);
+  if (el.collectionNameInput) {
+    el.collectionNameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveCollectionFromModal(); }
+    });
+  }
+  if (el.btnAssignCreateCollection && el.assignCollectionQuickName) {
+    const createQuick = () => {
+      const created = createCollectionRecord(el.assignCollectionQuickName.value);
+      if (!created) { el.assignCollectionQuickName.focus(); return; }
+      if (state.assignStationId && state.byId.has(state.assignStationId)) {
+        toggleStationInCollection(created.id, state.assignStationId);
+      }
+      el.assignCollectionQuickName.value = '';
+      renderAssignCollectionList();
+    };
+    el.btnAssignCreateCollection.addEventListener('click', createQuick);
+    el.assignCollectionQuickName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); createQuick(); }
+    });
+  }
+  if (el.btnSettingsShortcuts) {
+    el.btnSettingsShortcuts.addEventListener('click', () => openModalSafely(el.shortcutsModal));
+  }
+  if (el.btnOpenShortcuts) {
+    el.btnOpenShortcuts.addEventListener('click', () => openModalSafely(el.shortcutsModal));
+  }
+
   /* Raccourcis clavier (ordinateur) */
   document.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -4196,9 +4860,15 @@
       'input, textarea, select, button, a, [role="button"], [role="tab"], [contenteditable="true"], [data-bs-toggle]'
     )) return;
     if (document.querySelector('.modal.show, .offcanvas.show')) return;
-    if (e.key === '/' ) {
+    if (e.key === '/') {
       e.preventDefault();
       el.search.focus();
+    } else if (e.key === '?') {
+      e.preventDefault();
+      openModalSafely(el.shortcutsModal);
+    } else if (e.key.toLowerCase() === 'v' && hasActiveMedia()) {
+      e.preventDefault();
+      toggleAmbientVisualizer();
     } else if ((e.key === ' ' || e.key.toLowerCase() === 'k') && hasActiveMedia()) {
       e.preventDefault();
       togglePlay();
@@ -4216,12 +4886,12 @@
       }
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      if (state.mediaMode === 'podcast') seekBy(-15);
-      else stepStation(-1);
+      if (state.mediaMode === 'podcast' && !canStepQueue(-1)) seekBy(-15);
+      else stepPrevNext(-1);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      if (state.mediaMode === 'podcast') seekBy(30);
-      else stepStation(1);
+      if (state.mediaMode === 'podcast' && !canStepQueue(1)) seekBy(30);
+      else stepPrevNext(1);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       state.volume = Math.min(100, state.volume + 5);
@@ -4387,8 +5057,14 @@
     state.worldLastCache = Array.isArray(savedWorldCache) ? savedWorldCache.filter((r) => normalizeStation(r)) : [];
     state.autoFailover = store.get(KEYS.autoFailover, true) !== false;
     state.dataSaver = store.get(KEYS.dataSaver, false) === true;
+    state.podcastAutoPlayNext = store.get(KEYS.podcastAutoPlay, true) !== false;
+    const savedCollections = store.get(KEYS.collections, []);
+    state.collections = Array.isArray(savedCollections)
+      ? savedCollections.map(normalizeCollection).filter(Boolean).slice(0, MAX_COLLECTIONS)
+      : [];
     if (el.settingAutoFailover) el.settingAutoFailover.checked = state.autoFailover;
     if (el.settingDataSaver) el.settingDataSaver.checked = state.dataSaver;
+    if (el.settingPodcastAutoplay) el.settingPodcastAutoplay.checked = state.podcastAutoPlayNext;
     rebuildCatalog();
 
     const favs = store.get(KEYS.favorites, []);
@@ -4414,6 +5090,7 @@
     if (window.OMNIRA_PODCASTS) {
       window.OMNIRA_PODCASTS.init({
         playPodcastEpisode,
+        enqueuePodcastEpisode: addPodcastEpisodeToQueue,
         toggleCurrent: togglePlay,
         showToast,
         onStorageError: showStorageWarning,
@@ -4580,10 +5257,65 @@
     }
   }
 
+  const LOCAL_MOOD_RULES = {
+    focus: /ambient|lo-?fi|chill|classical|classique|instrumental|jazz|science|tech|design|minimal|drone/i,
+    relax: /relax|chill|downtempo|lounge|acoustic|classical|classique|jazz|soul|culture|mellow|easy/i,
+    energy: /\bpop\b|\brock\b|electro|dance|hip-?hop|\brap\b|funk|hits|top|workout|club|indie|house|techno/i,
+    night: /ambient|night|drone|jazz|sleep|chill|synthwave|lounge|soul|deep|late/i,
+    news: /news|actualit|culture|society|history|business|talk|journal|debate|public|world|info/i,
+    discover: /eclectic|world|monde|culture|science|design|indie|discovery|folk|traditional|jazz/i
+  };
+
+  function buildLocalMoodFallbackMix({ moodPreset, moodText, candidates }) {
+    const list = Array.isArray(candidates) ? candidates : [];
+    if (!list.length) return null;
+    const mood = LOCAL_MOOD_RULES[moodPreset] ? moodPreset : 'discover';
+    const moodRe = LOCAL_MOOD_RULES[mood];
+    const queryTokens = normalize(moodText || '').split(/\s+/).filter((t) => t.length >= 2);
+    const seed = new Date().getMinutes() + new Date().getHours() * 7;
+
+    const scored = list.map((cand, i) => {
+      const hay = normalize([cand.name, cand.genre, cand.description, cand.country, cand.language].join(' '));
+      let score = 0;
+      if (moodRe && moodRe.test(hay)) score += 35;
+      queryTokens.forEach((tok) => { if (hay.includes(tok)) score += 28; });
+      if (cand.kind === 'radio' && state.favorites.has(cand.id)) score += 16;
+      if (cand.kind === 'podcast' && window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.isFavorite(cand.id)) score += 16;
+      if (cand.kind === 'radio') {
+        const st = state.byId.get(cand.id);
+        if (st && st.votes) score += Math.min(12, Math.log10(1 + st.votes) * 4);
+      }
+      score += ((i * 13 + seed) % 9);
+      return { cand, score };
+    }).sort((a, b) => b.score - a.score);
+
+    const radios = scored.filter((x) => x.cand.kind === 'radio').slice(0, 4).map((x) => x.cand);
+    const podcasts = scored.filter((x) => x.cand.kind === 'podcast').slice(0, 2).map((x) => x.cand);
+    const picks = [...radios, ...podcasts].slice(0, 6);
+    if (!picks.length) return null;
+
+    const titleText = moodText && moodText.trim()
+      ? moodText.trim()
+      : tr('aiMix.fallbackTitle.' + mood);
+
+    return {
+      mixTitle: titleText,
+      mixSummary: tr('aiMix.fallbackSummary'),
+      isFallback: true,
+      items: picks.map((c) => ({
+        id: c.id,
+        kind: c.kind,
+        title: c.name,
+        reason: c.genre || c.country || ''
+      }))
+    };
+  }
+
   function renderAiMix(mix) {
     const output = $('ai-mix-output');
     const titleEl = $('ai-mix-title');
     const summaryEl = $('ai-mix-summary');
+    const fallbackNoteEl = $('ai-mix-fallback-note');
     const resultsEl = $('ai-mix-results');
     const playAllBtn = $('btn-ai-mix-play');
     const errEl = $('ai-mix-error');
@@ -4601,6 +5333,11 @@
     errEl.classList.add('d-none');
     titleEl.textContent = mix.mixTitle || mix.title || tr('aiMix.title');
     summaryEl.textContent = mix.mixSummary || mix.summary || '';
+    if (fallbackNoteEl) {
+      const noteText = mix.customNote || (mix.isFallback ? tr('aiMix.fallbackNote') : '');
+      fallbackNoteEl.textContent = noteText;
+      fallbackNoteEl.classList.toggle('d-none', !noteText);
+    }
 
     const cards = items.map((item) => {
       const col = document.createElement('div');
@@ -4671,7 +5408,14 @@
     if (playAllBtn) {
       playAllBtn.addEventListener('click', () => {
         if (state.aiMix && Array.isArray(state.aiMix.items) && state.aiMix.items.length > 0) {
-          playAiMixItem(state.aiMix.items[0]);
+          const queueEntries = state.aiMix.items.map((item, idx) => ({
+            uid: `q-aimix-${idx}-${item.id}`,
+            kind: item.kind === 'podcast' ? 'podcast' : 'radio',
+            id: item.id,
+            title: resolveAiMixItemTitle(item),
+            subtitle: item.reason || ''
+          }));
+          enqueueQueueItems(queueEntries, { replace: true, playIndex: 0, playNow: true });
         }
       });
     }
@@ -4693,6 +5437,7 @@
       const favPods = (window.OMNIRA_PODCASTS && typeof window.OMNIRA_PODCASTS.getFavoriteTitles === 'function')
         ? window.OMNIRA_PODCASTS.getFavoriteTitles().slice(0, 6)
         : [];
+      const moodText = input ? input.value.trim().slice(0, 160) : '';
 
       submitBtn.disabled = true;
       errEl.classList.add('d-none');
@@ -4700,13 +5445,35 @@
       if (playAllBtn) playAllBtn.classList.add('d-none');
       loadingEl.classList.remove('d-none');
 
+      const applyFallback = (customNote = '') => {
+        const localMix = buildLocalMoodFallbackMix({ moodPreset: state.aiMixMood, moodText, candidates });
+        if (localMix) {
+          if (customNote) localMix.customNote = customNote;
+          state.aiMix = localMix;
+          renderAiMix(localMix);
+          return true;
+        }
+        return false;
+      };
+
       try {
+        const headers = { 'Content-Type': 'application/json' };
+        const byokKey = getActiveByokKey();
+        if (byokKey && window.OMNIRA_CLOUD_SYNC && typeof window.OMNIRA_CLOUD_SYNC.isGoogleSignedIn === 'function'
+          && window.OMNIRA_CLOUD_SYNC.isGoogleSignedIn()) {
+          const idToken = await window.OMNIRA_CLOUD_SYNC.getIdToken();
+          if (idToken) {
+            headers.Authorization = `Bearer ${idToken}`;
+            headers['X-Gemini-Api-Key'] = byokKey;
+          }
+        }
+
         const res = await fetch('/api/ai/recommendations', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             moodPreset: state.aiMixMood,
-            moodText: input ? input.value.trim().slice(0, 160) : '',
+            moodText,
             language: loc(),
             recentHistory: [...recentStations, ...recentPods].slice(0, 10),
             favorites: [...favStations, ...favPods].slice(0, 12),
@@ -4715,26 +5482,48 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          if (res.status === 503 || data.error === 'ai_unavailable') {
-            errEl.textContent = tr('aiMix.errorUnavailable');
-          } else if (res.status === 429 || data.error === 'ai_rate_limited') {
-            errEl.textContent = tr('aiMix.errorRateLimited');
-          } else {
-            errEl.textContent = tr('aiMix.errorGeneric');
+          let customNote = '';
+          if (data && data.error === 'byok_key_invalid') {
+            customNote = tr('aiMix.byokInvalidNote');
+            showToast(tr('byok.errorInvalid'));
+          } else if (data && data.error === 'google_auth_required') {
+            customNote = tr('aiMix.byokAuthNote');
           }
-          errEl.classList.remove('d-none');
+          if (!applyFallback(customNote)) {
+            errEl.textContent = tr(res.status === 429 ? 'aiMix.errorRateLimited' : 'aiMix.errorGeneric');
+            errEl.classList.remove('d-none');
+          }
           return;
         }
         state.aiMix = data;
         renderAiMix(data);
       } catch (err) {
-        errEl.textContent = tr('aiMix.errorGeneric');
-        errEl.classList.remove('d-none');
+        if (!applyFallback()) {
+          errEl.textContent = tr('aiMix.errorGeneric');
+          errEl.classList.remove('d-none');
+        }
       } finally {
         submitBtn.disabled = false;
         loadingEl.classList.add('d-none');
       }
     });
+
+    const manageBtn = $('btn-ai-mix-byok-manage');
+    if (manageBtn) {
+      manageBtn.addEventListener('click', () => {
+        if (el.settingsPanel && window.bootstrap && window.bootstrap.Offcanvas) {
+          const instance = window.bootstrap.Offcanvas.getOrCreateInstance(el.settingsPanel);
+          const onShown = () => {
+            const signedIn = isGoogleCloudSignedIn();
+            const target = signedIn ? $('cloud-byok-input') : $('btn-cloud-signin');
+            if (target) target.focus({ preventScroll: false });
+          };
+          el.settingsPanel.addEventListener('shown.bs.offcanvas', onShown, { once: true });
+          instance.show();
+        }
+      });
+    }
+    paintByokUi();
   }
 
   /* ---------- Ambient Visualizer (3 Modes + Live Track Info & Controls) ---------- */
@@ -4811,21 +5600,26 @@
     const nextBtn = $('viz-next');
     const isPod = state.mediaMode === 'podcast';
     const hasItem = hasActiveMedia();
+    const hasCustomQueue = state.playQueue.length > 0 && state.playQueueIndex >= 0;
 
     if (playBtn) {
       playBtn.replaceChildren(icon(state.wantPlay ? 'bi-pause-fill' : 'bi-play-fill'));
       playBtn.setAttribute('aria-label', tr(state.wantPlay ? 'player.pause' : 'player.play'));
       playBtn.disabled = !hasItem;
     }
-    const canPrev = isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(-1)) : state.stations.length > 1;
-    const canNext = isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) : state.stations.length > 1;
+    const canPrev = hasCustomQueue
+      ? canStepQueue(-1)
+      : (isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(-1)) : state.stations.length > 1);
+    const canNext = hasCustomQueue
+      ? canStepQueue(1)
+      : (isPod ? (!!window.OMNIRA_PODCASTS && window.OMNIRA_PODCASTS.canStepEpisode(1)) : state.stations.length > 1);
     if (prevBtn) {
       prevBtn.disabled = !canPrev;
-      prevBtn.setAttribute('aria-label', tr(isPod ? 'podcasts.prevEpisode' : 'player.prev'));
+      prevBtn.setAttribute('aria-label', tr(isPod && !hasCustomQueue ? 'podcasts.prevEpisode' : 'player.prev'));
     }
     if (nextBtn) {
       nextBtn.disabled = !canNext;
-      nextBtn.setAttribute('aria-label', tr(isPod ? 'podcasts.nextEpisode' : 'player.next'));
+      nextBtn.setAttribute('aria-label', tr(isPod && !hasCustomQueue ? 'podcasts.nextEpisode' : 'player.next'));
     }
     updateVisualizerCaption();
   }
@@ -4996,6 +5790,25 @@
     }
   }
 
+  function toggleAmbientVisualizer() {
+    const overlay = $('ambient-visualizer-overlay');
+    const openBtn = $('sheet-visualizer');
+    const closeBtn = $('btn-close-visualizer');
+    const canvas = $('ambient-canvas');
+    if (!overlay || !closeBtn || !canvas) return;
+    if (!overlay.classList.contains('d-none')) {
+      overlay.classList.add('d-none');
+      stopVisualizerAnimation();
+      if (openBtn) openBtn.focus();
+      return;
+    }
+    closeNowPlayingSheet();
+    overlay.classList.remove('d-none');
+    updateVisualizerUi();
+    closeBtn.focus();
+    startVisualizerAnimation(canvas);
+  }
+
   function initAmbientVisualizer() {
     const overlay = $('ambient-visualizer-overlay');
     const openBtn = $('sheet-visualizer');
@@ -5028,6 +5841,12 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !overlay.classList.contains('d-none')) {
         closeVisualizer();
+      } else if (e.key.toLowerCase() === 'v' && !overlay.classList.contains('d-none')) {
+        const t = e.target;
+        if (!(t instanceof Element && t.closest('input, textarea, select'))) {
+          e.preventDefault();
+          closeVisualizer();
+        }
       }
     });
 
@@ -5043,18 +5862,8 @@
     }
 
     if (vizPlay) vizPlay.addEventListener('click', togglePlay);
-    if (vizPrev) {
-      vizPrev.addEventListener('click', () => {
-        if (state.mediaMode === 'podcast' && window.OMNIRA_PODCASTS) window.OMNIRA_PODCASTS.stepEpisode(-1);
-        else stepStation(-1);
-      });
-    }
-    if (vizNext) {
-      vizNext.addEventListener('click', () => {
-        if (state.mediaMode === 'podcast' && window.OMNIRA_PODCASTS) window.OMNIRA_PODCASTS.stepEpisode(1);
-        else stepStation(1);
-      });
-    }
+    if (vizPrev) vizPrev.addEventListener('click', () => stepPrevNext(-1));
+    if (vizNext) vizNext.addEventListener('click', () => stepPrevNext(1));
     if (vizMute) vizMute.addEventListener('click', toggleMuteState);
 
     if ('ResizeObserver' in window && !visualizerResizeObserver) {
@@ -5088,6 +5897,7 @@
       customPodcasts: podSnap.customPodcasts || [],
       podcastHistory: podSnap.podcastHistory || [],
       podcastProgress: podSnap.podcastProgress || {},
+      collections: state.collections.slice(0, MAX_COLLECTIONS),
       preferences: {
         theme: state.theme,
         language: I18N.getPreference(),
@@ -5096,6 +5906,7 @@
         dataSaver: state.dataSaver,
         eqPreset: state.eqPreset,
         podcastPlaybackRate: state.podcastPlaybackRate,
+        podcastAutoPlayNext: state.podcastAutoPlayNext,
         visualizerMode: state.visualizerMode
       }
     };
@@ -5169,6 +5980,22 @@
       store.set(KEYS.favorites, [...state.favorites]);
     }
 
+    if (Array.isArray(data.collections)) {
+      if (replace) {
+        state.collections = data.collections.map(normalizeCollection).filter(Boolean).slice(0, MAX_COLLECTIONS);
+      } else {
+        const byColId = new Map(state.collections.map((c) => [c.id, c]));
+        data.collections.forEach((raw) => {
+          const col = normalizeCollection(raw);
+          if (!col) return;
+          const prev = byColId.get(col.id);
+          if (!prev || col.updatedAt >= prev.updatedAt) byColId.set(col.id, col);
+        });
+        state.collections = [...byColId.values()].slice(0, MAX_COLLECTIONS);
+      }
+      store.set(KEYS.collections, state.collections);
+    }
+
     if (Array.isArray(data.history)) {
       const incoming = data.history.filter((id) => typeof id === 'string' && id);
       if (replace) {
@@ -5221,6 +6048,11 @@
         if (el.podcastSpeedSelect) el.podcastSpeedSelect.value = String(state.podcastPlaybackRate);
         if (state.mediaMode === 'podcast') audio.playbackRate = state.podcastPlaybackRate;
       }
+      if (typeof prefs.podcastAutoPlayNext === 'boolean') {
+        state.podcastAutoPlayNext = prefs.podcastAutoPlayNext;
+        store.set(KEYS.podcastAutoPlay, prefs.podcastAutoPlayNext);
+        if (el.settingPodcastAutoplay) el.settingPodcastAutoplay.checked = prefs.podcastAutoPlayNext;
+      }
       if (VALID_VISUALIZER_MODES.has(prefs.visualizerMode)) {
         state.visualizerMode = prefs.visualizerMode;
         store.set(KEYS.visualizerMode, prefs.visualizerMode);
@@ -5234,6 +6066,100 @@
     paintPlayerFav();
     if (state.view === 'home') renderHome();
     else if (state.view !== 'podcasts') renderList();
+  }
+
+  function getGoogleUid() {
+    const cs = window.OMNIRA_CLOUD_SYNC;
+    if (!cs || !cs.currentUser || typeof cs.isGoogleSignedIn !== 'function' || !cs.isGoogleSignedIn()) return '';
+    return String(cs.currentUser.uid || '').trim();
+  }
+
+  function isGoogleCloudSignedIn() {
+    return Boolean(getGoogleUid());
+  }
+
+  function getActiveByokKey() {
+    const uid = getGoogleUid();
+    if (!uid) return '';
+    try {
+      const raw = localStorage.getItem(KEYS.byokPrefix + uid);
+      if (!raw) return '';
+      const trimmed = String(raw).trim();
+      return /^[A-Za-z0-9_-]{20,200}$/.test(trimmed) ? trimmed : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function saveActiveByokKey(key) {
+    const uid = getGoogleUid();
+    if (!uid) return false;
+    try {
+      localStorage.setItem(KEYS.byokPrefix + uid, key);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function removeActiveByokKey() {
+    const uid = getGoogleUid();
+    if (!uid) return;
+    try {
+      localStorage.removeItem(KEYS.byokPrefix + uid);
+    } catch (e) { /* storage unavailable */ }
+  }
+
+  function maskApiKey(key) {
+    if (!key || key.length < 10) return '••••';
+    return `${key.slice(0, 4)}••••${key.slice(-4)}`;
+  }
+
+  function setByokFeedback(msg, isError) {
+    const elFb = $('cloud-byok-feedback');
+    if (!elFb) return;
+    if (!msg) {
+      elFb.textContent = '';
+      elFb.classList.add('d-none');
+      elFb.classList.remove('cloud-byok-feedback-error', 'cloud-byok-feedback-ok');
+      return;
+    }
+    elFb.textContent = msg;
+    elFb.classList.remove('d-none');
+    elFb.classList.toggle('cloud-byok-feedback-error', Boolean(isError));
+    elFb.classList.toggle('cloud-byok-feedback-ok', !isError);
+  }
+
+  function paintByokUi() {
+    const signedIn = isGoogleCloudSignedIn();
+    const key = signedIn ? getActiveByokKey() : '';
+    const hasKey = Boolean(key);
+
+    const hintEl = $('cloud-byok-signin-hint');
+    if (hintEl) hintEl.classList.toggle('d-none', signedIn);
+
+    const badgeEl = $('cloud-byok-badge');
+    if (badgeEl) badgeEl.textContent = hasKey ? tr('byok.statusActive') : tr('byok.statusNone');
+
+    const activeRow = $('cloud-byok-active');
+    const maskEl = $('cloud-byok-mask');
+    if (activeRow) activeRow.classList.toggle('d-none', !hasKey);
+    if (maskEl) maskEl.textContent = hasKey ? maskApiKey(key) : '';
+
+    const mixStatusEl = $('ai-mix-key-status');
+    const mixBtnEl = $('btn-ai-mix-byok-manage');
+    if (mixStatusEl && mixBtnEl) {
+      if (hasKey) {
+        mixStatusEl.textContent = tr('aiMix.byokUsingKey', { mask: maskApiKey(key) });
+        mixBtnEl.textContent = tr('aiMix.byokManage');
+      } else if (signedIn) {
+        mixStatusEl.textContent = tr('aiMix.byokAvailable');
+        mixBtnEl.textContent = tr('aiMix.byokAdd');
+      } else {
+        mixStatusEl.textContent = tr('aiMix.byokSignInHint');
+        mixBtnEl.textContent = tr('aiMix.byokSignInCta');
+      }
+    }
   }
 
   let cloudSyncBound = false;
@@ -5251,6 +6177,11 @@
     const syncNowBtn = $('btn-cloud-sync-now');
     const userDiv = $('cloud-sync-user');
     const emailSpan = $('cloud-user-email');
+    const byokForm = $('cloud-byok-form');
+    const byokInput = $('cloud-byok-input');
+    const byokToggle = $('btn-byok-toggle');
+    const byokSave = $('btn-byok-save');
+    const byokRemove = $('btn-byok-remove');
 
     window.OMNIRA_CLOUD_SYNC.init({
       onAuthChange: (user) => {
@@ -5263,10 +6194,21 @@
         } else {
           signinBtn.classList.remove('d-none');
           userDiv.classList.add('d-none');
+          if (byokInput) {
+            byokInput.value = '';
+            byokInput.type = 'password';
+          }
+          if (byokToggle) {
+            byokToggle.setAttribute('aria-pressed', 'false');
+            byokToggle.setAttribute('aria-label', tr('byok.showKey'));
+            byokToggle.replaceChildren(icon('bi-eye'));
+          }
+          setByokFeedback('');
           state.cloudSyncStatus = 'idle';
           state.cloudSyncAt = 0;
           paintCloudStatus();
         }
+        paintByokUi();
       },
       onDataLoaded: (data, _updatedAt, isInitial) => {
         applyCloudData(data, Boolean(isInitial));
@@ -5299,7 +6241,92 @@
         window.OMNIRA_CLOUD_SYNC.syncNow();
       });
     }
+
+    if (byokToggle && byokInput) {
+      byokToggle.addEventListener('click', () => {
+        const reveal = byokInput.type === 'password';
+        byokInput.type = reveal ? 'text' : 'password';
+        byokToggle.setAttribute('aria-pressed', String(reveal));
+        byokToggle.setAttribute('aria-label', tr(reveal ? 'byok.hideKey' : 'byok.showKey'));
+        byokToggle.replaceChildren(icon(reveal ? 'bi-eye-slash' : 'bi-eye'));
+      });
+    }
+
+    if (byokForm && byokInput && byokSave) {
+      byokForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isGoogleCloudSignedIn()) {
+          setByokFeedback(tr('byok.signInRequired'), true);
+          return;
+        }
+        const candidate = byokInput.value.trim();
+        if (!/^[A-Za-z0-9_-]{20,200}$/.test(candidate)) {
+          setByokFeedback(tr('byok.errorFormat'), true);
+          return;
+        }
+        const idToken = await window.OMNIRA_CLOUD_SYNC.getIdToken();
+        if (!idToken) {
+          setByokFeedback(tr('byok.signInRequired'), true);
+          return;
+        }
+
+        byokSave.disabled = true;
+        setByokFeedback(tr('byok.verifying'), false);
+        try {
+          const res = await fetch('/api/ai/verify-key', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              'X-Gemini-Api-Key': candidate
+            }
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            if (res.status === 401) {
+              setByokFeedback(tr('byok.signInRequired'), true);
+            } else if (res.status === 429) {
+              setByokFeedback(tr('aiMix.errorRateLimited'), true);
+            } else if (data && data.error === 'byok_key_invalid') {
+              setByokFeedback(tr('byok.errorInvalid'), true);
+            } else {
+              setByokFeedback(tr('byok.errorVerify'), true);
+            }
+            return;
+          }
+          if (!saveActiveByokKey(candidate)) {
+            setByokFeedback(tr('byok.errorStorage'), true);
+            return;
+          }
+          byokInput.value = '';
+          byokInput.type = 'password';
+          if (byokToggle) {
+            byokToggle.setAttribute('aria-pressed', 'false');
+            byokToggle.setAttribute('aria-label', tr('byok.showKey'));
+            byokToggle.replaceChildren(icon('bi-eye'));
+          }
+          setByokFeedback(tr('byok.saved'), false);
+          paintByokUi();
+          showToast(tr('byok.saved'));
+        } catch (err) {
+          setByokFeedback(tr('byok.errorVerify'), true);
+        } finally {
+          byokSave.disabled = false;
+        }
+      });
+    }
+
+    if (byokRemove) {
+      byokRemove.addEventListener('click', () => {
+        removeActiveByokKey();
+        if (byokInput) byokInput.value = '';
+        setByokFeedback(tr('byok.removed'), false);
+        paintByokUi();
+        showToast(tr('byok.removed'));
+      });
+    }
+
     paintCloudStatus();
+    paintByokUi();
   }
 
   init();

@@ -260,6 +260,11 @@
       </button>
     </form>
 
+    <div class="ai-mix-byok-bar">
+      <span id="ai-mix-key-status" class="small text-muted-ui" role="status" aria-live="polite"></span>
+      <button id="btn-ai-mix-byok-manage" type="button" class="btn btn-sm btn-link text-decoration-none p-0"></button>
+    </div>
+
     <div id="ai-mix-loading" class="ai-mix-state d-none" role="status" aria-live="polite">
       <span class="spinner-border spinner-border-sm text-accent" aria-hidden="true"></span>
       <span data-i18n="aiMix.loading">Curating your mix…</span>
@@ -271,6 +276,7 @@
       <div class="ai-mix-meta">
         <h3 id="ai-mix-title" class="h6 fw-semibold mb-1"></h3>
         <p id="ai-mix-summary" class="small text-muted-ui mb-0"></p>
+        <p id="ai-mix-fallback-note" class="small text-muted-ui mt-1 mb-0 d-none" role="status"></p>
       </div>
       <div id="ai-mix-results" class="row g-2 row-cols-1 row-cols-md-2 row-cols-xl-3 mt-1"></div>
     </div>
@@ -471,6 +477,37 @@
           </select>
         </div>
       </div>
+
+      <!-- Collections personnalisées (vue Favoris) -->
+      <section id="collections-section" class="collections-section mb-3 d-none" aria-labelledby="h-collections">
+        <div class="collections-head mb-2">
+          <h3 id="h-collections" class="h6 fw-semibold mb-0" data-i18n="collections.title">Collections</h3>
+          <button id="btn-new-collection" type="button" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1">
+            <i class="bi bi-folder-plus" aria-hidden="true"></i>
+            <span data-i18n="collections.new">New Collection</span>
+          </button>
+        </div>
+        <div id="collections-list" class="collections-bar" role="group" aria-label="Collections" data-i18n-aria-label="collections.title"></div>
+        <div id="collection-active-bar" class="collection-active-bar mt-2 d-none">
+          <div class="min-w-0 flex-grow-1">
+            <span id="collection-active-name" class="fw-semibold small text-truncate d-block"></span>
+          </div>
+          <div class="collection-active-actions">
+            <button id="btn-play-collection" type="button" class="btn btn-accent btn-sm d-inline-flex align-items-center gap-1">
+              <i class="bi bi-play-fill" aria-hidden="true"></i>
+              <span data-i18n="collections.play">Play</span>
+            </button>
+            <button id="btn-rename-collection" type="button" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1">
+              <i class="bi bi-pencil" aria-hidden="true"></i>
+              <span data-i18n="collections.rename">Rename</span>
+            </button>
+            <button id="btn-delete-collection" type="button" class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1">
+              <i class="bi bi-trash" aria-hidden="true"></i>
+              <span data-i18n="collections.delete">Delete</span>
+            </button>
+          </div>
+        </div>
+      </section>
 
       <!-- Vue Favoris : favoris dont la station n'existe plus dans le catalogue -->
 
@@ -895,6 +932,16 @@
                 <span id="podcast-sleep-remaining" class="small text-accent text-nowrap tabular-nums"></span>
               </div>
             </div>
+            <div class="mt-3 pt-2 border-top">
+              <label class="setting-toggle-row mb-0" for="setting-podcast-autoplay">
+                <span class="min-w-0">
+                  <span class="d-block fw-semibold small" data-i18n="nowPlaying.autoPlayNext">Auto-play next episode</span>
+                </span>
+                <span class="form-check form-switch m-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="setting-podcast-autoplay" checked>
+                </span>
+              </label>
+            </div>
           </div>
 
           <div id="eq-presets-block" class="sheet-block mt-2">
@@ -950,6 +997,14 @@
               <i class="bi bi-compass" aria-hidden="true"></i>
               <span data-i18n="nowPlaying.locate">Locate in catalog</span>
             </button>
+            <button id="sheet-add-queue" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center justify-content-center gap-2">
+              <i class="bi bi-plus-circle" aria-hidden="true"></i>
+              <span data-i18n="queue.add">Add to Up Next</span>
+            </button>
+            <button id="sheet-collect" type="button" class="btn btn-outline-secondary btn-touch d-inline-flex align-items-center justify-content-center gap-2">
+              <i class="bi bi-folder-plus" aria-hidden="true"></i>
+              <span data-i18n="collections.addAction">Save to collection</span>
+            </button>
             <a id="sheet-website" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-touch d-none d-inline-flex align-items-center justify-content-center gap-2">
               <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
               <span data-i18n="station.website">Official website</span>
@@ -959,6 +1014,19 @@
               <span data-i18n="visualizer.open">Ambient Visuals</span>
             </button>
           </div>
+
+          <div id="sheet-queue-block" class="sheet-block mt-3 d-none">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <span class="fw-semibold small d-inline-flex align-items-center gap-2">
+                <i class="bi bi-collection-play" aria-hidden="true"></i>
+                <span id="sheet-queue-title" data-i18n="queue.title">Up Next</span>
+                <span id="sheet-queue-count" class="small text-muted-ui tabular-nums"></span>
+              </span>
+              <button type="button" id="btn-clear-queue" class="btn btn-sm btn-link text-muted-ui text-decoration-none p-0 d-none" data-i18n="queue.clear">Clear</button>
+            </div>
+            <div id="sheet-queue-list" class="sheet-queue-list"></div>
+          </div>
+
           <div id="sheet-similar-block" class="sheet-block mt-3 d-none">
             <div class="d-flex align-items-center justify-content-between mb-2">
               <span class="fw-semibold small" data-i18n="nowPlaying.similarTitle">Similar stations</span>
@@ -966,7 +1034,13 @@
             </div>
             <div id="sheet-similar-list" class="sheet-similar-list"></div>
           </div>
-          <p class="small text-muted-ui mt-3 mb-0 d-none d-lg-block text-center" data-i18n="nowPlaying.shortcuts">Shortcuts: Space play/pause · ←/→ switch station · ↑/↓ volume · M mute · F favorite · / search</p>
+          <div class="mt-3 text-center">
+            <button id="btn-open-shortcuts" type="button" class="btn btn-sm btn-link text-muted-ui text-decoration-none d-inline-flex align-items-center gap-1"
+                    data-bs-toggle="modal" data-bs-target="#shortcuts-modal">
+              <i class="bi bi-keyboard" aria-hidden="true"></i>
+              <span data-i18n="shortcuts.open">Keyboard shortcuts</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1056,6 +1130,87 @@
     </div>
   </div>
 
+  <!-- Modal : Créer ou renommer une collection -->
+  <div class="modal fade" id="collection-modal" tabindex="-1" aria-labelledby="collection-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content custom-modal-surface">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="collection-modal-title" data-i18n="collections.createTitle">New Collection</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-i18n-aria-label="common.close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-2">
+            <label for="collection-name-input" class="form-label" data-i18n="collections.nameLabel">Collection name</label>
+            <input type="text" id="collection-name-input" class="form-control btn-touch" maxlength="60"
+                   placeholder="e.g. Morning Jazz" data-i18n-placeholder="collections.namePlaceholder">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-touch" data-bs-dismiss="modal" data-i18n="common.close">Close</button>
+          <button id="btn-save-collection" type="button" class="btn btn-accent btn-touch" data-i18n="collections.save">Save Collection</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal : Ajouter une station à des collections -->
+  <div class="modal fade" id="assign-collection-modal" tabindex="-1" aria-labelledby="assign-collection-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content custom-modal-surface">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="assign-collection-modal-title" data-i18n="collections.assignTitle">Save to collection</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-i18n-aria-label="common.close"></button>
+        </div>
+        <div class="modal-body">
+          <p id="assign-collection-station-name" class="fw-semibold small mb-3 text-truncate"></p>
+          <div id="assign-collection-list" class="d-grid gap-2 mb-3"></div>
+          <div class="pt-2 border-top">
+            <label for="assign-collection-quick-name" class="form-label small" data-i18n="collections.assignQuickLabel">Create new collection</label>
+            <div class="d-flex gap-2">
+              <input type="text" id="assign-collection-quick-name" class="form-control btn-touch" maxlength="60"
+                     placeholder="e.g. Night Focus" data-i18n-placeholder="collections.assignQuickPlaceholder">
+              <button id="btn-assign-create-collection" type="button" class="btn btn-outline-secondary btn-touch flex-shrink-0" data-i18n="collections.assignCreateBtn">Create</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-accent btn-touch" data-bs-dismiss="modal" data-i18n="common.close">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal : Raccourcis clavier -->
+  <div class="modal fade" id="shortcuts-modal" tabindex="-1" aria-labelledby="shortcuts-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content custom-modal-surface">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title h5 mb-0" id="shortcuts-modal-title" data-i18n="shortcuts.title">Keyboard Shortcuts</h2>
+            <p class="small text-muted-ui mb-0" data-i18n="shortcuts.subtitle">Control playback quickly without leaving your flow.</p>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" data-i18n-aria-label="common.close"></button>
+        </div>
+        <div class="modal-body">
+          <ul class="shortcuts-list list-unstyled mb-0">
+            <li class="shortcut-row"><span data-i18n="shortcuts.space">Play or pause</span><span class="shortcut-keys"><kbd>Space</kbd> <kbd>K</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.arrows">Previous or next track / seek episode</span><span class="shortcut-keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.volume">Adjust volume</span><span class="shortcut-keys"><kbd>&uarr;</kbd> <kbd>&darr;</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.mute">Mute / unmute</span><span class="shortcut-keys"><kbd>M</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.fav">Toggle favorite</span><span class="shortcut-keys"><kbd>F</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.visualizer">Toggle Ambient Visuals</span><span class="shortcut-keys"><kbd>V</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.search">Focus search bar</span><span class="shortcut-keys"><kbd>/</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.help">Show keyboard shortcuts</span><span class="shortcut-keys"><kbd>?</kbd></span></li>
+            <li class="shortcut-row"><span data-i18n="shortcuts.esc">Close dialog or visualizer</span><span class="shortcut-keys"><kbd>Esc</kbd></span></li>
+          </ul>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-accent btn-touch" data-bs-dismiss="modal" data-i18n="common.close">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Paramètres (volet du bas, accessible au pouce) -->
   <div class="offcanvas offcanvas-bottom settings-panel" tabindex="-1" id="settings-panel" aria-labelledby="settings-title">
 
@@ -1108,6 +1263,10 @@
               <input class="form-check-input" type="checkbox" role="switch" id="setting-data-saver">
             </span>
           </label>
+          <button id="btn-settings-shortcuts" type="button" class="btn btn-outline-secondary btn-touch w-100 text-start d-flex align-items-center justify-content-between">
+            <span data-i18n="shortcuts.open">Keyboard shortcuts</span>
+            <kbd class="small">?</kbd>
+          </button>
         </div>
       </fieldset>
 
@@ -1136,6 +1295,7 @@
             <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.9h5.35c-.24 1.38-1.56 4.05-5.35 4.05-3.22 0-5.85-2.67-5.85-5.95s2.63-5.95 5.85-5.95c1.83 0 3.06.78 3.76 1.45l2.57-2.48C16.69 3.6 14.55 2.7 12 2.7 6.86 2.7 2.7 6.86 2.7 12s4.16 9.3 9.3 9.3c5.36 0 8.92-3.77 8.92-9.08 0-.61-.07-1.08-.15-1.12z"/></svg>
             <span data-i18n="cloud.signIn">Sign in with Google</span>
           </button>
+          <p id="cloud-byok-signin-hint" class="small text-muted-ui mb-0" data-i18n="byok.signInRequired">Sign in with Google to add your own Gemini API key (BYOK).</p>
           <div id="cloud-sync-user" class="d-none cloud-user-card">
             <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
               <span id="cloud-user-email" class="small fw-medium text-truncate"></span>
@@ -1144,6 +1304,34 @@
             <div class="d-flex gap-2">
               <button id="btn-cloud-sync-now" type="button" class="btn btn-sm btn-outline-secondary flex-grow-1" data-i18n="cloud.syncNow">Sync now</button>
               <button id="btn-cloud-signout" type="button" class="btn btn-sm btn-outline-danger" data-i18n="cloud.signOut">Sign out</button>
+            </div>
+
+            <div id="cloud-byok-section" class="cloud-byok-box">
+              <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                <span class="small fw-semibold" data-i18n="byok.title">Personal Gemini API Key (BYOK)</span>
+                <span id="cloud-byok-badge" class="small text-muted-ui text-nowrap"></span>
+              </div>
+              <p class="small text-muted-ui mb-2" data-i18n="byok.desc">Used via Omnira’s server for AI Mood Mixes. Kept only on this browser for your Google account.</p>
+
+              <div id="cloud-byok-active" class="d-none cloud-byok-active mb-2">
+                <code id="cloud-byok-mask" class="small text-truncate"></code>
+                <button id="btn-byok-remove" type="button" class="btn btn-sm btn-outline-danger" data-i18n="byok.remove">Remove</button>
+              </div>
+
+              <form id="cloud-byok-form" class="cloud-byok-form" autocomplete="off">
+                <label for="cloud-byok-input" class="visually-hidden" data-i18n="byok.inputLabel">Gemini API key</label>
+                <div class="input-group input-group-sm">
+                  <input id="cloud-byok-input" type="password" class="form-control" autocomplete="off" spellcheck="false"
+                         maxlength="200" placeholder="AIza…" data-i18n-placeholder="byok.inputPlaceholder">
+                  <button id="btn-byok-toggle" type="button" class="btn btn-outline-secondary"
+                          aria-label="Show API key" data-i18n-aria-label="byok.showKey" aria-pressed="false">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </button>
+                </div>
+                <button id="btn-byok-save" type="submit" class="btn btn-sm btn-accent" data-i18n="byok.save">Verify &amp; Save</button>
+              </form>
+
+              <p id="cloud-byok-feedback" class="small mb-0 mt-1 d-none" role="status" aria-live="polite"></p>
             </div>
           </div>
         </div>

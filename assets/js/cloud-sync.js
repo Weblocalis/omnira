@@ -37,7 +37,8 @@ const MAX_LIMITS = {
   podcastFavorites: 200,
   customPodcasts: 100,
   podcastHistory: 24,
-  podcastProgress: 100
+  podcastProgress: 100,
+  collections: 24
 };
 
 const VALID_THEMES = new Set(['light', 'dark', 'auto']);
@@ -158,6 +159,27 @@ function sanitizeProgressMap(raw) {
   return out;
 }
 
+function sanitizeCollections(value) {
+  if (!Array.isArray(value)) return [];
+  const seenIds = new Set();
+  const out = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const id = typeof raw.id === 'string' ? raw.id.trim().slice(0, 80) : '';
+    const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 60) : '';
+    if (!id || !name || seenIds.has(id)) continue;
+    seenIds.add(id);
+    out.push({
+      id,
+      name,
+      stationIds: sanitizeStringArray(raw.stationIds, 100, 120),
+      updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Math.max(0, Math.floor(Number(raw.updatedAt))) : 0
+    });
+    if (out.length >= MAX_LIMITS.collections) break;
+  }
+  return out;
+}
+
 function sanitizePreferences(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const prefs = {};
@@ -171,6 +193,7 @@ function sanitizePreferences(raw) {
   if (VALID_EQ.has(raw.eqPreset)) prefs.eqPreset = raw.eqPreset;
   const rate = Number(raw.podcastPlaybackRate);
   if (VALID_RATES.has(rate)) prefs.podcastPlaybackRate = rate;
+  if (typeof raw.podcastAutoPlayNext === 'boolean') prefs.podcastAutoPlayNext = raw.podcastAutoPlayNext;
   if (VALID_VISUALIZERS.has(raw.visualizerMode)) prefs.visualizerMode = raw.visualizerMode;
   return prefs;
 }
@@ -186,6 +209,7 @@ function sanitizePayload(raw) {
     customPodcasts: sanitizeObjectArray(src.customPodcasts, MAX_LIMITS.customPodcasts),
     podcastHistory: sanitizeObjectArray(src.podcastHistory, MAX_LIMITS.podcastHistory),
     podcastProgress: sanitizeProgressMap(src.podcastProgress),
+    collections: sanitizeCollections(src.collections),
     preferences: sanitizePreferences(src.preferences)
   };
 }
@@ -397,6 +421,21 @@ export const CloudSync = {
         // Logged via handleFirestoreError
       }
       return false;
+    }
+  },
+
+  isGoogleSignedIn() {
+    if (!this.currentUser) return false;
+    const providers = Array.isArray(this.currentUser.providerData) ? this.currentUser.providerData : [];
+    return providers.length === 0 || providers.some((p) => p && p.providerId === 'google.com');
+  },
+
+  async getIdToken(forceRefresh = false) {
+    if (!this.currentUser || typeof this.currentUser.getIdToken !== 'function') return '';
+    try {
+      return await this.currentUser.getIdToken(Boolean(forceRefresh));
+    } catch (e) {
+      return '';
     }
   },
 

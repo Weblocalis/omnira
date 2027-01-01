@@ -1,4 +1,5 @@
 import { cleanText, jsonResponse, sanitizePublicUrl } from './http.js';
+export { sanitizePublicUrl };
 
 const ICY_TIMEOUT_MS = 3500;
 const MAX_REDIRECTS = 2;

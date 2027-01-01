@@ -4,7 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { handleStationsRequest } from './functions/_shared/radio-directory.js';
 import { handleNowPlayingRequest } from './functions/_shared/now-playing.js';
 import { handlePodcastsRequest } from './functions/_shared/podcasts.js';
-import { generateAiMix } from './functions/_shared/ai-recommendations.js';
+import {
+  generateAiMix,
+  resolveByokKeyForRequest,
+  verifyGeminiApiKey
+} from './functions/_shared/ai-recommendations.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -54,12 +58,40 @@ app.get('/api/podcasts', (req, res) => {
 
 app.post('/api/ai/recommendations', async (req, res) => {
   try {
-    const result = await generateAiMix(req.body, process.env.GEMINI_API_KEY);
     res.setHeader('Cache-Control', 'no-store');
-    res.status(result.status).json(result.body);
+    const byok = await resolveByokKeyForRequest(req.headers, {
+      projectId: process.env.FIREBASE_PROJECT_ID
+    });
+    if (byok.errorStatus) {
+      return res.status(byok.errorStatus).json(byok.errorBody);
+    }
+    const effectiveKey = byok.provided ? byok.key : process.env.GEMINI_API_KEY;
+    const result = await generateAiMix(req.body, effectiveKey, { isByok: byok.provided });
+    return res.status(result.status).json(result.body);
   } catch (err) {
     console.error('AI recommendation error:', err?.message || err);
-    res.status(500).json({ error: 'ai_failed' });
+    return res.status(500).json({ error: 'ai_failed' });
+  }
+});
+
+app.post('/api/ai/verify-key', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawKey = String(req.get('x-gemini-api-key') || '').trim();
+    if (!rawKey) {
+      return res.status(400).json({ error: 'byok_key_invalid' });
+    }
+    const byok = await resolveByokKeyForRequest(req.headers, {
+      projectId: process.env.FIREBASE_PROJECT_ID
+    });
+    if (byok.errorStatus) {
+      return res.status(byok.errorStatus).json(byok.errorBody);
+    }
+    const result = await verifyGeminiApiKey(byok.key);
+    return res.status(result.status).json(result.body);
+  } catch (err) {
+    console.error('AI verify key error:', err?.message || err);
+    return res.status(500).json({ error: 'ai_failed' });
   }
 });
 

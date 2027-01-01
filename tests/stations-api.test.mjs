@@ -105,7 +105,7 @@ test('moves to the next mirror after a per-mirror timeout', async () => {
     return Promise.resolve(new Response(JSON.stringify([{
       stationuuid: 'ffffffff-0000-1111-2222-333333333333',
       name: 'Timeout Fallback Radio',
-      url_resolved: 'https://timeout-fallback.example/live.mp3',
+      url_resolved: 'https://timeout-fallback.example.org/live.mp3',
       lastcheckok: 1
     }]), { status: 200 }));
   };
@@ -132,7 +132,7 @@ test('retries another mirror when the upstream JSON has the wrong endpoint shape
     return new Response(JSON.stringify([{
       stationuuid: 'eeeeeeee-ffff-0000-1111-222222222222',
       name: 'Shape Fallback Radio',
-      url_resolved: 'https://shape-fallback.example/live.mp3',
+      url_resolved: 'https://shape-fallback.example.org/live.mp3',
       lastcheckok: 1
     }]), { status: 200 });
   };
@@ -179,7 +179,7 @@ test('returns normalized stations from search endpoint and validates mode', asyn
   };
 
   const res = await handleStationsRequest(
-    new Request('http://localhost/api/stations?countrycode=fr&sort=popular&limit=10'),
+    new Request('http://localhost/api/stations?tag=jazz&countrycode=fr&sort=popular&limit=10'),
     { fetch: mockFetch }
   );
   assert.equal(res.status, 200);
@@ -328,7 +328,7 @@ test('returns the upstream pagination cursor when popular results are over-fetch
   const mockFetch = async () => new Response(JSON.stringify(Array.from({ length: 50 }, (_, index) => ({
     stationuuid: `abababab-0000-0000-0000-${String(index).padStart(12, '0')}`,
     name: `Pagination Radio ${index}`,
-    url_resolved: `https://pagination-${index}.example/live.mp3`,
+    url_resolved: `https://pagination-${index}.example.org/live.mp3`,
     votes: 100 - index,
     lastcheckok: 1
   }))), { status: 200 });

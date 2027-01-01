@@ -44,6 +44,12 @@
           "type": "object",
           "description": "Map of podcastId::episodeId -> { currentTime, durationSec, completed, updatedAt } (max 100 entries)"
         },
+        "collections": {
+          "type": "array",
+          "maxItems": 24,
+          "items": { "type": "object" },
+          "description": "Custom station collections [{ id, name, stationIds, updatedAt }]"
+        },
         "preferences": {
           "type": "object",
           "properties": {
@@ -54,6 +60,7 @@
             "dataSaver": { "type": "boolean" },
             "eqPreset": { "type": "string", "enum": ["flat", "rock", "pop", "classical", "vocal", "jazz", "bass"] },
             "podcastPlaybackRate": { "type": "number" },
+            "podcastAutoPlayNext": { "type": "boolean" },
             "visualizerMode": { "type": "string", "enum": ["aurora", "waves", "bars"] }
           }
         },

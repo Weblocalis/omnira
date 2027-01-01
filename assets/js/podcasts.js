@@ -804,6 +804,14 @@
       ? tr('player.pause')
       : (cur > 5 && !completed ? tr('podcasts.resume') : tr('podcasts.listen'));
 
+    const queueBtn = document.createElement('button');
+    queueBtn.type = 'button';
+    queueBtn.className = 'btn btn-outline-secondary btn-icon btn-sm podcast-ep-queue';
+    queueBtn.dataset.action = 'queue-episode';
+    queueBtn.setAttribute('aria-label', tr('podcasts.addToQueue'));
+    queueBtn.title = tr('podcasts.addToQueue');
+    queueBtn.appendChild(makeIcon('bi-plus-lg'));
+
     const offlineBtn = document.createElement('button');
     offlineBtn.type = 'button';
     offlineBtn.className = 'btn btn-outline-secondary btn-icon btn-sm podcast-ep-download';
@@ -823,7 +831,7 @@
       }).catch(() => {});
     }
 
-    foot.append(progWrap, actionBtn, offlineBtn);
+    foot.append(progWrap, actionBtn, queueBtn, offlineBtn);
     row.appendChild(foot);
 
     row.addEventListener('click', (e) => {
@@ -831,6 +839,8 @@
       if (!btn) return;
       if (btn.dataset.action === 'play-episode') {
         playEpisode(podcast, ep, queue);
+      } else if (btn.dataset.action === 'queue-episode') {
+        if (bridge?.enqueuePodcastEpisode) bridge.enqueuePodcastEpisode(podcast, ep, queue);
       } else if (btn.dataset.action === 'offline-episode') {
         toggleOfflineEpisode(podcast, ep, btn);
       }
@@ -1644,6 +1654,38 @@
     return nextIdx >= 0 && nextIdx < state.currentQueue.length;
   }
 
+  function getPlaybackQueueState() {
+    if (!state.currentPodcast || !state.currentEpisode || !Array.isArray(state.currentQueue) || !state.currentQueue.length) {
+      return null;
+    }
+    const idx = state.currentQueue.findIndex((e) => e.id === state.currentEpisode.id);
+    const upcomingEpisodes = idx >= 0 ? state.currentQueue.slice(idx + 1, idx + 12) : [];
+    return {
+      podcast: state.currentPodcast,
+      currentEpisode: state.currentEpisode,
+      upcomingEpisodes
+    };
+  }
+
+  async function playShowLatestEpisode(podcastId) {
+    const src = getSourceById(podcastId);
+    if (!src) return false;
+    let feed = state.loadedFeeds.get(src.feedUrl) || state.feedCache[src.feedUrl]?.podcast || null;
+    if (!feed || !Array.isArray(feed.episodes) || !feed.episodes.length) {
+      const result = await fetchPodcastFeed(src.feedUrl, {});
+      if (result.ok && result.podcast) feed = result.podcast;
+    }
+    const episodes = feed && Array.isArray(feed.episodes) ? feed.episodes : [];
+    if (!episodes.length) return false;
+    const merged = mergePodcastWithSource(src, feed);
+    const preferred = episodes.find((ep) => {
+      const p = getProgress(src.id, ep.id);
+      return !(p && p.completed);
+    }) || episodes[0];
+    await playEpisode(merged, preferred, episodes);
+    return true;
+  }
+
   window.OMNIRA_PODCASTS = {
     init,
     onViewEnter,
@@ -1656,8 +1698,11 @@
     getProgress,
     isFavorite,
     toggleFavorite,
+    playEpisode,
+    playShowLatestEpisode,
     stepEpisode,
     canStepEpisode,
+    getPlaybackQueueState,
     revealCurrentPodcast,
     getBackupData,
     importBackupData,

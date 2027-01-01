@@ -5,6 +5,7 @@
  * Omnira stations/podcasts catalog supplied in the request.
  */
 import { GoogleGenAI } from '@google/genai';
+import { verifyFirebaseGoogleToken } from './firebase-auth.js';
 
 const MAX_CANDIDATES = 80;
 const MAX_HISTORY = 16;
@@ -25,6 +26,17 @@ function jsonResponse(body, status = 200) {
 
 function cleanText(val, maxLen = 120) {
   return String(val || '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function redactSecrets(text) {
+  return String(text || '').replace(/AIza[A-Za-z0-9_-]{8,}/g, '[REDACTED_KEY]');
+}
+
+export function sanitizeUserApiKey(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (!/^[A-Za-z0-9_-]{20,200}$/.test(val)) return null;
+  return val;
 }
 
 function sanitizeCandidates(raw) {
@@ -62,8 +74,52 @@ function sanitizeStringList(raw, maxItems, maxLen = 80) {
     .slice(0, maxItems);
 }
 
-export async function generateAiMix(payload, apiKey) {
-  const key = apiKey || (typeof process !== 'undefined' && process.env ? process.env.GEMINI_API_KEY : '');
+function mapGeminiError(err, isByok) {
+  const status = Number(err && (err.status || err.statusCode)) || 500;
+  const message = redactSecrets(String((err && err.message) || err || ''));
+  console.error('AI recommendations error:', message);
+  if (status === 429 || message.includes('RESOURCE_EXHAUSTED')) {
+    return { status: 429, body: { error: 'ai_rate_limited' } };
+  }
+  if (
+    status === 400 && message.includes('API_KEY_INVALID')
+    || status === 401
+    || status === 403
+    || message.includes('API_KEY_INVALID')
+    || message.includes('PERMISSION_DENIED')
+  ) {
+    return isByok
+      ? { status: 400, body: { error: 'byok_key_invalid' } }
+      : { status: 503, body: { error: 'ai_unavailable' } };
+  }
+  return { status: 502, body: { error: 'ai_failed' } };
+}
+
+export async function verifyGeminiApiKey(apiKey) {
+  const cleanKey = sanitizeUserApiKey(apiKey);
+  if (!cleanKey) {
+    return { status: 400, body: { error: 'byok_key_invalid' } };
+  }
+  try {
+    const ai = new GoogleGenAI({
+      apiKey: cleanKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
+    });
+    await ai.interactions.create({
+      model: 'gemini-helium',
+      input: 'Reply with OK.',
+      generation_config: { thinking_level: 'minimal' },
+      store: false
+    });
+    return { status: 200, body: { ok: true } };
+  } catch (err) {
+    return mapGeminiError(err, true);
+  }
+}
+
+export async function generateAiMix(payload, apiKey, options = {}) {
+  const isByok = Boolean(options.isByok);
+  const key = apiKey || (!isByok && typeof process !== 'undefined' && process.env ? process.env.GEMINI_API_KEY : '');
   if (!key) {
     return { status: 503, body: { error: 'ai_unavailable' } };
   }
@@ -167,31 +223,85 @@ export async function generateAiMix(payload, apiKey) {
       body: {
         mixTitle: cleanText(parsed.mixTitle, 80),
         mixSummary: cleanText(parsed.mixSummary, 180),
-        items: matched
+        items: matched,
+        usedByok: isByok
       }
     };
   } catch (err) {
-    const status = Number(err && (err.status || err.statusCode)) || 500;
-    const message = String((err && err.message) || err || '');
-    console.error('AI recommendations error:', message);
-    if (status === 429 || message.includes('RESOURCE_EXHAUSTED')) {
-      return { status: 429, body: { error: 'ai_rate_limited' } };
-    }
-    if (status === 401 || status === 403 || message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
-      return { status: 503, body: { error: 'ai_unavailable' } };
-    }
-    return { status: 502, body: { error: 'ai_failed' } };
+    return mapGeminiError(err, isByok);
   }
 }
 
-export async function handleAiRecommendationsRequest(request, env) {
+export async function resolveByokKeyForRequest(headers, options = {}) {
+  const rawByok = headers && typeof headers.get === 'function'
+    ? headers.get('x-gemini-api-key')
+    : (headers && (headers['x-gemini-api-key'] || headers['X-Gemini-Api-Key']));
+  if (rawByok === undefined || rawByok === null || String(rawByok).trim() === '') {
+    return { provided: false, key: '' };
+  }
+
+  const sanitized = sanitizeUserApiKey(rawByok);
+  if (!sanitized) {
+    return { provided: true, errorStatus: 400, errorBody: { error: 'byok_key_invalid' } };
+  }
+
+  const authHeader = headers && typeof headers.get === 'function'
+    ? headers.get('authorization')
+    : (headers && (headers.authorization || headers.Authorization));
+  const verifier = options.verifyToken || verifyFirebaseGoogleToken;
+  const user = await verifier(authHeader, {
+    projectId: options.projectId,
+    fetch: options.fetch
+  });
+  if (!user) {
+    return { provided: true, errorStatus: 401, errorBody: { error: 'google_auth_required' } };
+  }
+
+  return { provided: true, key: sanitized, user };
+}
+
+export async function handleAiRecommendationsRequest(request, env, options = {}) {
   let payload = null;
   try {
     payload = await request.json();
   } catch (e) {
     return jsonResponse({ error: 'invalid_json' }, 400);
   }
-  const apiKey = env && env.GEMINI_API_KEY ? env.GEMINI_API_KEY : undefined;
-  const result = await generateAiMix(payload, apiKey);
+
+  const byok = await resolveByokKeyForRequest(request.headers, {
+    projectId: env && env.FIREBASE_PROJECT_ID,
+    verifyToken: options.verifyToken,
+    fetch: options.fetch
+  });
+  if (byok.errorStatus) {
+    return jsonResponse(byok.errorBody, byok.errorStatus);
+  }
+
+  const envKey = env && env.GEMINI_API_KEY ? env.GEMINI_API_KEY : undefined;
+  const effectiveKey = byok.provided ? byok.key : envKey;
+  const generateFn = options.generateMix || generateAiMix;
+  const result = await generateFn(payload, effectiveKey, { isByok: byok.provided });
+  return jsonResponse(result.body, result.status);
+}
+
+export async function handleAiVerifyKeyRequest(request, env, options = {}) {
+  const rawByok = request.headers && typeof request.headers.get === 'function'
+    ? request.headers.get('x-gemini-api-key')
+    : '';
+  if (!String(rawByok || '').trim()) {
+    return jsonResponse({ error: 'byok_key_invalid' }, 400);
+  }
+
+  const byok = await resolveByokKeyForRequest(request.headers, {
+    projectId: env && env.FIREBASE_PROJECT_ID,
+    verifyToken: options.verifyToken,
+    fetch: options.fetch
+  });
+  if (byok.errorStatus) {
+    return jsonResponse(byok.errorBody, byok.errorStatus);
+  }
+
+  const verifyFn = options.verifyKey || verifyGeminiApiKey;
+  const result = await verifyFn(byok.key);
   return jsonResponse(result.body, result.status);
 }

@@ -9,7 +9,7 @@ service cloud.firestore {
       return prefs is map
         && prefs.keys().hasOnly([
           'theme', 'language', 'sort', 'autoFailover',
-          'dataSaver', 'eqPreset', 'podcastPlaybackRate', 'visualizerMode'
+          'dataSaver', 'eqPreset', 'podcastPlaybackRate', 'podcastAutoPlayNext', 'visualizerMode'
         ])
         && (!('theme' in prefs) || prefs.theme in ['light', 'dark', 'auto'])
         && (!('language' in prefs) || (prefs.language is string && prefs.language.size() <= 16))
@@ -18,6 +18,7 @@ service cloud.firestore {
         && (!('dataSaver' in prefs) || prefs.dataSaver is bool)
         && (!('eqPreset' in prefs) || prefs.eqPreset in ['flat', 'rock', 'pop', 'classical', 'vocal', 'jazz', 'bass'])
         && (!('podcastPlaybackRate' in prefs) || prefs.podcastPlaybackRate in [1, 1.25, 1.5, 2])
+        && (!('podcastAutoPlayNext' in prefs) || prefs.podcastAutoPlayNext is bool)
         && (!('visualizerMode' in prefs) || prefs.visualizerMode in ['aurora', 'waves', 'bars']);
     }
 
@@ -26,7 +27,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'favorites', 'history', 'customStations', 'worldStations',
           'podcastFavorites', 'customPodcasts', 'podcastHistory',
-          'podcastProgress', 'preferences', 'updatedAt'
+          'podcastProgress', 'collections', 'preferences', 'updatedAt'
         ])
         && ('updatedAt' in data) && data.updatedAt is number && data.updatedAt > 0
         && (!('favorites' in data) || (data.favorites is list && data.favorites.size() <= 500))
@@ -37,6 +38,7 @@ service cloud.firestore {
         && (!('customPodcasts' in data) || (data.customPodcasts is list && data.customPodcasts.size() <= 100))
         && (!('podcastHistory' in data) || (data.podcastHistory is list && data.podcastHistory.size() <= 24))
         && (!('podcastProgress' in data) || (data.podcastProgress is map && data.podcastProgress.size() <= 100))
+        && (!('collections' in data) || (data.collections is list && data.collections.size() <= 24))
         && (!('preferences' in data) || isValidPrefs(data.preferences));
     }
 
